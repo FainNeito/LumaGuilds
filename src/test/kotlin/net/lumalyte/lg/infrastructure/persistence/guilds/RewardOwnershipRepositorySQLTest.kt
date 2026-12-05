@@ -1,6 +1,7 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
 import net.lumalyte.lg.domain.rewards.*
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import co.aikar.idb.Database
 import org.junit.jupiter.api.Test
@@ -25,7 +26,7 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
             assertIs<RewardOwnershipWrite.Saved>(repository.initialize(it, 1))
         }
         storage.connection.executeUpdate("""CREATE TABLE guilds (
-            id TEXT PRIMARY KEY, ally_home_world TEXT, ally_home_x INTEGER, ally_home_y INTEGER, ally_home_z INTEGER
+            id VARCHAR(36) PRIMARY KEY, ally_home_world TEXT, ally_home_x INTEGER, ally_home_y INTEGER, ally_home_z INTEGER
         )""")
         for (id in listOf(guildId, alreadyOwnedGuild)) {
             storage.connection.executeUpdate("INSERT INTO guilds VALUES (?, 'world', 0, 64, 0)", id.toString())
@@ -33,7 +34,7 @@ class RewardOwnershipRepositorySQLTest : RewardSqlTestFixture() {
         for (id in listOf(secondHomeGuild, noHomeGuild)) {
             storage.connection.executeUpdate("INSERT INTO guilds (id) VALUES (?)", id.toString())
         }
-        storage.connection.connection.use { AllyHomeAccessSchema.create(it, mariaDb = false) }
+        storage.connection.connection.use { AllyHomeAccessSchema.create(it, mariaDb = storage.dialect == SqlDialect.MARIADB) }
         storage.connection.executeUpdate("INSERT INTO ally_home_second_homes VALUES (?, 'world', 0, 64, 0)",
             secondHomeGuild.toString())
         assertIs<RewardOwnershipWrite.Saved>(
