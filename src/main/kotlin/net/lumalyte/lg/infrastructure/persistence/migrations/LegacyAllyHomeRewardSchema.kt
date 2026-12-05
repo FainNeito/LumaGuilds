@@ -28,6 +28,19 @@ internal object LegacyAllyHomeRewardSchema {
         } else {
             "1 = 0"
         }
+        val hasRewardOwnership =
+            connection.metaData.getTables(connection.catalog, null, "guild_reward_ownership", arrayOf("TABLE")).use { it.next() }
+        val missingReward =
+            if (hasRewardOwnership) {
+                """
+                NOT EXISTS (
+                    SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
+                )
+                """.trimIndent()
+            } else {
+                "1 = 1"
+            }
+
         return connection.createStatement().use {
             it.executeUpdate("""
                 INSERT INTO guild_legacy_ally_home_rewards (guild_id)
@@ -39,9 +52,7 @@ internal object LegacyAllyHomeRewardSchema {
                         WHERE h.guild_id = g.id AND NULLIF(TRIM(h.world_id), '') IS NOT NULL
                     )
                 )
-                AND NOT EXISTS (
-                    SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
-                )
+                AND $missingReward
                 AND NOT EXISTS (
                     SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
                 )
