@@ -17,6 +17,7 @@ internal object LegacyAllyHomeRewardSchema {
         }
     }
 
+    // UUIDs are ASCII. Compare their bytes across tables with different MariaDB collations.
     fun backfill(connection: Connection): Int {
         val columns = connection.metaData.getColumns(connection.catalog, null, "guilds", null).use { rows ->
             buildSet { while (rows.next()) add(rows.getString("COLUMN_NAME").lowercase()) }
@@ -34,7 +35,7 @@ internal object LegacyAllyHomeRewardSchema {
             if (hasRewardOwnership) {
                 """
                 NOT EXISTS (
-                    SELECT 1 FROM guild_reward_ownership o WHERE o.guild_id = g.id AND o.reward_id = 'ally-homes'
+                    SELECT 1 FROM guild_reward_ownership o WHERE HEX(o.guild_id) = HEX(g.id) AND o.reward_id = 'ally-homes'
                 )
                 """.trimIndent()
             } else {
@@ -49,12 +50,12 @@ internal object LegacyAllyHomeRewardSchema {
                     $savedFirstHome
                     OR EXISTS (
                         SELECT 1 FROM ${AllyHomeAccessSchema.SECOND_HOMES} h
-                        WHERE h.guild_id = g.id AND NULLIF(TRIM(h.world_id), '') IS NOT NULL
+                        WHERE HEX(h.guild_id) = HEX(g.id) AND NULLIF(TRIM(h.world_id), '') IS NOT NULL
                     )
                 )
                 AND $missingReward
                 AND NOT EXISTS (
-                    SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE r.guild_id = g.id
+                    SELECT 1 FROM guild_legacy_ally_home_rewards r WHERE HEX(r.guild_id) = HEX(g.id)
                 )
             """.trimIndent())
         }
