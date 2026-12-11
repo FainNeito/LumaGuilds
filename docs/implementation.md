@@ -234,3 +234,9 @@ broadcasts the localized gold/purple prestige tier to current-server public chat
 Guild names are serialized literal text, and sender failures are logged without
 undoing settlement. There is no durable chat outbox: a crash after commit may
 lose the announcement, and replay remains silent. No schema or reward change.
+
+## Vault startup and world readiness (REQ-246, REQ-308)
+
+Startup records positions, not inventory contents or world handles. ServerLoadEvent and one next-tick fallback compete for one initial pass. A missing world remains queued by UUID. A matching WorldLoadEvent schedules a synchronous next-tick recheck; duplicate events and re-entry cannot drain the same group twice. Closing the recovery detaches listeners; scheduled work checks shutdown before acting. No timer polls for missing worlds.
+
+A queued job must still match the guild and saved location. Primary and secondary ownership indexes are checked together, at capture and at drain, never by proximity or world name. Physical recovery requires an existing chunk, an eligible block and current placement rules. Adjacent chests, unrelated contents or foreign markers are held. Secondary storage and primary contents, balances, migrations, permissions and command routes are unchanged. Reported restored counts refer to accepted chest work, not end-to-end hologram rendering or a gold/item transaction. A held job is not retried in this process. Do not silently rebind a missing UUID. This process is deliberately at-most-once per startup, not crash-persistent exactly-once. A fresh startup reevaluates state. Before activation, compare the intended world UUID, coordinates and any staged build. Rolling back code is not a rollback of a physical block, so take a verified backup and reconcile any changed block independently.
