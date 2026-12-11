@@ -1070,3 +1070,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-307
 **Event-driven.** WHEN a guild member clicks Custom Deposit or Custom Withdraw in the guild bank menu THE SYSTEM SHALL close the menu, ask for the amount in chat, consume the next chat line instead of posting it publicly, apply the deposit or withdrawal with the same checks as the preset buttons when the line is a positive whole number (commas and underscores allowed), reject anything else with a message, treat `cancel` as cancelling, and reopen the bank menu afterwards.
+
+### REQ-308
+**Event-driven.** WHEN the server becomes ready or an unresolved world returns, THE SYSTEM SHALL evaluate each saved available guild chest and second vault in that world once per startup, by world UUID and block position, on the main thread. It SHALL NOT guess another world, generate missing terrain, reassign a conflicting position, overwrite a solid block, join an adjacent chest, mutate stored items, or attempt a second restoration after an uncertain outcome. Pending worlds and held records SHALL be counted separately.
