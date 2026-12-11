@@ -1364,6 +1364,9 @@ fun vaultModule() = module {
         net.lumalyte.lg.infrastructure.vault.VaultInventoryManager(get(), get(), config.vault)
     }
     single<net.lumalyte.lg.application.services.GuildVaultService> {
+        get<net.lumalyte.lg.infrastructure.services.GuildVaultServiceBukkit>()
+    }
+    single<net.lumalyte.lg.infrastructure.services.GuildVaultServiceBukkit> {
         net.lumalyte.lg.infrastructure.services.GuildVaultServiceBukkit(
             get<LumaGuilds>(),
             get(),

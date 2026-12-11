@@ -473,116 +473,45 @@ class GuildVaultServiceBukkit(
         logger.info("Rebuilt vault location cache with ${vaultLocationCache.size} entries")
     }
 
-    override fun restoreAllVaultChests(): Int {
-        var restoredCount = 0
-        var foundIntactCount = 0
-        var recreatedCount = 0
-        val guilds = guildRepository.getAll()
+    internal fun startupClaims(): List<GuildVaultLocation> = guildRepository.getAll()
+        .mapNotNull { guild -> guild.vaultChestLocation?.takeIf { guild.vaultStatus == VaultStatus.AVAILABLE } }
 
-        logger.info("════════════════════════════════════════════════════════")
-        logger.info("Starting vault chest restoration check...")
-        logger.info("Total guilds in database: ${guilds.size}")
-        logger.info("════════════════════════════════════════════════════════")
-
-        // Log all guild vault statuses for debugging
-        var availableCount = 0
-        var unavailableCount = 0
-        var neverPlacedCount = 0
-        var noLocationCount = 0
-
-        guilds.forEach { guild ->
-            when {
-                guild.vaultStatus == VaultStatus.AVAILABLE && guild.vaultChestLocation != null -> {
-                    logger.info("  ✓ Guild '${guild.name}': AVAILABLE with location")
-                    availableCount++
-                }
-                guild.vaultStatus == VaultStatus.AVAILABLE && guild.vaultChestLocation == null -> {
-                    logger.warn("  ⚠ Guild '${guild.name}': AVAILABLE but NO LOCATION")
-                    noLocationCount++
-                }
-                guild.vaultStatus == VaultStatus.UNAVAILABLE -> {
-                    logger.info("  - Guild '${guild.name}': UNAVAILABLE")
-                    unavailableCount++
-                }
-                guild.vaultStatus == VaultStatus.NEVER_PLACED -> {
-                    neverPlacedCount++
-                }
-            }
+    /** A delayed startup pass may outlive a move, a disband or a new owner. Re-read on dispatch. */
+    internal fun startupJobs(): List<VaultRestoreJob> = guildRepository.getAll().mapNotNull { guild ->
+        if (guild.vaultStatus != VaultStatus.AVAILABLE) return@mapNotNull null
+        val spot = guild.vaultChestLocation ?: run {
+            logger.warn("An available primary vault has no location; unable to schedule restoration")
+            return@mapNotNull null
         }
-
-        logger.info("Vault status summary:")
-        logger.info("  • Available with location: $availableCount")
-        logger.info("  • Available but no location: $noLocationCount")
-        logger.info("  • Unavailable: $unavailableCount")
-        logger.info("  • Never placed: $neverPlacedCount")
-        logger.info("════════════════════════════════════════════════════════")
-
-        for (guild in guilds) {
-            // Only restore vaults with AVAILABLE status
-            if (guild.vaultStatus != VaultStatus.AVAILABLE) {
-                continue
-            }
-
-            val vaultLocation = guild.vaultChestLocation
-            if (vaultLocation == null) {
-                logger.warn("Guild '${guild.name}' has AVAILABLE status but null location - skipping")
-                continue
-            }
-            val world = Bukkit.getWorld(vaultLocation.worldId)
-
-            if (world == null) {
-                logger.warn("⚠ Guild '${guild.name}' vault world ${vaultLocation.worldId} not found - skipping")
-                continue
-            }
-
-            val location = Location(world, vaultLocation.x.toDouble(), vaultLocation.y.toDouble(), vaultLocation.z.toDouble())
-
-            // Ensure chunk is loaded before checking chest
-            if (!world.isChunkLoaded(location.blockX shr 4, location.blockZ shr 4)) {
-                world.loadChunk(location.blockX shr 4, location.blockZ shr 4)
-            }
-
-            // Check if chest exists and restore if needed
-            val block = location.block
-            val chestExisted = block.type == Material.CHEST
-
-            if (!chestExisted) {
-                // Chest is missing - recreate it
-                block.type = Material.CHEST
-                logger.info("✓ Recreated missing vault chest for guild '${guild.name}' at (${location.blockX}, ${location.blockY}, ${location.blockZ})")
-                recreatedCount++
-            } else {
-                logger.debug("✓ Found intact vault chest for guild '${guild.name}' at (${location.blockX}, ${location.blockY}, ${location.blockZ})")
-                foundIntactCount++
-            }
-
-            // Add/update persistent metadata to the chest block
-            val state = block.state
-            if (state is Chest) {
-                val pdc = state.persistentDataContainer
-                val hasMetadata = pdc.has(vaultMarkerKey, PersistentDataType.BYTE)
-
-                pdc.set(vaultGuildIdKey, PersistentDataType.STRING, guild.id.toString())
-                pdc.set(vaultMarkerKey, PersistentDataType.BYTE, 1.toByte())
-                state.update()
-
-                if (!hasMetadata) {
-                    logger.debug("  → Added missing metadata to chest")
-                }
-            }
-
-            // Update cache
-            vaultLocationCache[locationKey(location)] = guild.id
-            restoredCount++
+        val id = guild.id
+        VaultRestoreJob(spot) { world ->
+            val current = guildRepository.getById(id)
+            current?.id == id && current.vaultStatus == VaultStatus.AVAILABLE &&
+                current.vaultChestLocation == spot && restoreChest(current, world, spot)
         }
+    }
 
-        logger.info("════════════════════════════════════════════════════════")
-        logger.info("Vault restoration complete:")
-        logger.info("  • Total vaults processed: $restoredCount")
-        logger.info("  • Found intact: $foundIntactCount")
-        logger.info("  • Recreated missing: $recreatedCount")
-        logger.info("════════════════════════════════════════════════════════")
+    // Keep the existing immediate API for callers that explicitly request a synchronous pass.
+    override fun restoreAllVaultChests(): Int = startupJobs().count { job ->
+        Bukkit.getWorld(job.spot.worldId)?.let(job.restore) == true
+    }
 
-        return restoredCount
+    private fun restoreChest(guild: Guild, world: org.bukkit.World, spot: GuildVaultLocation): Boolean {
+        val location = Location(world, spot.x.toDouble(), spot.y.toDouble(), spot.z.toDouble())
+        val chest = vaultChestForRecovery(world, spot) {
+            isValidVaultLocation(location, guild).getOrNull() == true
+        } ?: return false
+        val pdc = chest.persistentDataContainer
+        val owner = pdc.get(vaultGuildIdKey, PersistentDataType.STRING)
+        if (owner != null && owner != guild.id.toString()) return false
+        if (owner == null && (pdc.has(vaultMarkerKey) || !chest.blockInventory.isEmpty)) return false
+        if (owner == null || pdc.get(vaultMarkerKey, PersistentDataType.BYTE) != 1.toByte()) {
+            pdc.set(vaultGuildIdKey, PersistentDataType.STRING, guild.id.toString())
+            pdc.set(vaultMarkerKey, PersistentDataType.BYTE, 1.toByte())
+            if (!chest.update()) return false
+        }
+        vaultLocationCache[locationKey(location)] = guild.id
+        hologramService.createHologram(location, guild)
+        return true
     }
 }

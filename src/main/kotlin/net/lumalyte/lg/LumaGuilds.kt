@@ -25,6 +25,10 @@ import net.lumalyte.lg.infrastructure.placeholders.LumaGuildsExpansion
 import net.lumalyte.lg.infrastructure.services.ConfigServiceBukkit
 import net.lumalyte.lg.infrastructure.services.DailyWarCostsScheduler
 import net.lumalyte.lg.infrastructure.services.LumaGuildsChannelProvider
+import net.lumalyte.lg.infrastructure.services.GuildVaultServiceBukkit
+import net.lumalyte.lg.infrastructure.services.SecondVaultService
+import net.lumalyte.lg.infrastructure.services.VaultHologramService
+import net.lumalyte.lg.infrastructure.services.VaultStartupRecovery
 import net.lumalyte.lg.interaction.commands.*
 import net.lumalyte.lg.interaction.commands.LumaGuildsCommand
 import net.lumalyte.lg.interaction.listeners.*
@@ -49,6 +53,7 @@ class LumaGuilds : JavaPlugin() {
     internal lateinit var guildEmojiCatalog: GuildEmojiCatalog
         private set
 
+    private var vaultStartup: VaultStartupRecovery? = null
     private lateinit var commandManager: PaperCommandManager
     var metadata: Chat? = null // Nullable - only initialized if Vault plugin exists
     private lateinit var scheduler: BukkitScheduler
@@ -219,21 +224,18 @@ class LumaGuilds : JavaPlugin() {
         vaultBackupService.startAutoBackup(intervalMinutes = 60)
         logColored("✓ Vault auto-backup started (interval: 60 minutes)")
 
-        // Restore vault chests and holograms on server startup
-        val vaultService = get().get<net.lumalyte.lg.application.services.GuildVaultService>()
-        val hologramService = get().get<net.lumalyte.lg.infrastructure.services.VaultHologramService>()
-
-        // Restore physical chest blocks at saved locations
-        val restoredChests = vaultService.restoreAllVaultChests()
-
-        // Start hologram service and recreate all holograms
-        hologramService.start()
-        hologramService.recreateAllHolograms()
-        // REQ-246: second vaults come back after a restart with their chests and holograms.
+        // The plugin loads at STARTUP: snapshot locations now, not world objects or inventories.
+        get().get<VaultHologramService>().start()
+        val primaryVaults = get().get<GuildVaultServiceBukkit>()
         try {
-            get().get<net.lumalyte.lg.infrastructure.services.SecondVaultService>().start()
+            val secondVaults = get().get<SecondVaultService>().apply { start() }
+            val jobs = primaryVaults.startupJobs() + secondVaults.startupJobs()
+            vaultStartup = VaultStartupRecovery(this, jobs, currentClaims = {
+                primaryVaults.startupClaims() + secondVaults.startupClaims()
+            }).also { it.register() }
         } catch (e: Exception) {
-            logColored("❌ Failed to restore second vaults: ${e.message}")
+            // Do not mutate a block while either ownership index is unavailable.
+            logger.log(java.util.logging.Level.SEVERE, "Vault restoration held: incomplete ownership index", e)
         }
 
         // Configure command completions (ACF handles this automatically)
@@ -1605,6 +1607,8 @@ class LumaGuilds : JavaPlugin() {
         // This irreversible gate must run before unrelated cleanup can throw or services are unregistered.
         inviteBlockLifecycle?.close()
         inviteBlockLifecycle = null
+        vaultStartup?.close()
+        vaultStartup = null
         get().getOrNull<net.lumalyte.lg.infrastructure.listeners.ChatDestinationIndicator>()?.close()
         enthusiaStaffStrikeFeed?.close()
         enthusiaStaffStrikeFeed = null
