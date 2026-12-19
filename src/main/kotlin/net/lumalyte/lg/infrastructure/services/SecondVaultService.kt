@@ -11,6 +11,8 @@ import net.lumalyte.lg.application.services.GuildVaultService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.common.PluginKeys
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.GuildVaultLocation
+import org.bukkit.NamespacedKey
 import net.lumalyte.lg.domain.entities.RankPermission
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -66,14 +68,31 @@ class SecondVaultService(
     enum class Opening { OPENED, NOT_PLACED, NO_ACCESS }
 
     fun start() {
+        if (flushTask != -1) return
         repository.spots().forEach { (guild, spot) -> remember(guild, spot) }
-        spots.forEach { (guildId, spot) ->
-            val location = location(spot) ?: return@forEach
-            if (location.block.type != Material.CHEST) location.block.type = Material.CHEST
-            guildService.getGuild(guildId)?.let { holograms.createHologram(location, hologramText(it)) }
-        }
         flushTask = Bukkit.getScheduler().runTaskTimer(plugin, Runnable { flushDirty() }, 40L, 40L).taskId
-        logger.info("Restored {} second vaults", spots.size)
+        logger.info("Loaded {} second vault locations; awaiting world readiness", spots.size)
+    }
+
+    private fun SecondVaultSpot.position() = GuildVaultLocation(worldId, x, y, z)
+
+    internal fun startupClaims(): List<GuildVaultLocation> = spots.values.map { it.position() }
+
+    internal fun startupJobs(): List<VaultRestoreJob> = spots.map { (guildId, spot) ->
+        VaultRestoreJob(spot.position()) { world ->
+            if (spots[guildId] != spot || byBlock[spot] != guildId || world.uid != spot.worldId ||
+                spot.y !in world.minHeight until world.maxHeight) return@VaultRestoreJob false
+            val guild = guildService.getGuild(guildId) ?: return@VaultRestoreJob false
+            val location = Location(world, spot.x.toDouble(), spot.y.toDouble(), spot.z.toDouble())
+            val chest = vaultChestForRecovery(world, spot.position()) {
+                guild.id == guildId && vaultService.isValidVaultLocation(location, guild).getOrNull() == true
+            } ?: return@VaultRestoreJob false
+            if (chest.persistentDataContainer.has(NamespacedKey(plugin, "vault_guild_id")) ||
+                chest.persistentDataContainer.has(NamespacedKey(plugin, "vault_marker")) ||
+                !chest.blockInventory.isEmpty) return@VaultRestoreJob false
+            holograms.createHologram(location, hologramText(guild))
+            true
+        }
     }
 
     fun stop() {
