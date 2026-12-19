@@ -1,5 +1,8 @@
 package net.lumalyte.lg
 
+import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
+import net.lumalyte.lg.infrastructure.services.LocalGuildWebhookKey
+import net.lumalyte.lg.infrastructure.services.GuildWebhookStartupSettings
 import net.lumalyte.lg.config.GuildEmojiCatalog
 import co.aikar.commands.PaperCommandManager
 import co.aikar.idb.Database
@@ -29,6 +32,15 @@ import net.lumalyte.lg.infrastructure.services.GuildVaultServiceBukkit
 import net.lumalyte.lg.infrastructure.services.SecondVaultService
 import net.lumalyte.lg.infrastructure.services.VaultHologramService
 import net.lumalyte.lg.infrastructure.services.VaultStartupRecovery
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannel
+import net.lumalyte.lg.infrastructure.services.LumaGuildsChannelType
+import net.lumalyte.lg.infrastructure.services.GuildWebhookRuntime
+import net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot
+import net.lumalyte.lg.infrastructure.services.GuildDiscordWebhookDispatch
+import net.lumalyte.lg.infrastructure.services.GuildWebhookHttpDelivery
+import net.lumalyte.lg.domain.values.ChatChannelIds
+import dev.rosewood.rosechat.RoseChat
+import dev.rosewood.rosechat.api.staff.ChannelClassification
 import net.lumalyte.lg.interaction.commands.*
 import net.lumalyte.lg.interaction.commands.LumaGuildsCommand
 import net.lumalyte.lg.interaction.listeners.*
@@ -65,6 +77,8 @@ class LumaGuilds : JavaPlugin() {
     private var chapterRolloverScheduler: net.lumalyte.lg.infrastructure.services.ChapterRolloverScheduler? = null
     private var liteBansStrikeHookRegistered = false
     private var enthusiaStaffStrikeFeed: AutoCloseable? = null
+    private var guildWebhookRuntimeSlot: GuildWebhookRuntimeSlot? = null
+    private var webhookManagement: net.lumalyte.lg.infrastructure.services.GuildWebhookManagement? = null
     private var inviteBlockLifecycle: net.lumalyte.lg.application.services.DurableInviteBlockService? = null
     internal lateinit var vaultProtectionListener: net.lumalyte.lg.infrastructure.listeners.VaultProtectionListener
     internal var enabledAtMillis: Long = 0L
@@ -211,6 +225,10 @@ class LumaGuilds : JavaPlugin() {
         // REQ-194: no invites to players banned from the guild.
         val guildBans = get().get<net.lumalyte.lg.application.services.GuildBanService>()
         net.lumalyte.lg.infrastructure.services.GuildInvitationManager.guildBans = guildBans::isBanned
+        // Reads enforce the deadline immediately. Sweep old rows at startup and every 15 minutes.
+        server.scheduler.runTaskTimer(this, Runnable {
+            net.lumalyte.lg.infrastructure.services.GuildInvitationManager.cleanupOldInvites()
+        }, 20L, 15L * 60 * 20)
 
         // Initialize Gold Balance Button
         net.lumalyte.lg.application.utilities.GoldBalanceButton.initialize(this, get().get())
@@ -253,7 +271,40 @@ class LumaGuilds : JavaPlugin() {
         }
 
         registerNonClaimCommands()
+        val webhookSlot = get().get<GuildWebhookRuntimeSlot>()
+        guildWebhookRuntimeSlot = webhookSlot
+        val webhooks = GuildWebhookStartupSettings.resolve(
+            System::getenv, config.getBoolean("discord-webhooks.enabled", false),
+        ) { localGuildWebhookKey(storage) }
+        if (webhooks.setup || webhooks.delivery) {
+            val cipher = net.lumalyte.lg.infrastructure.services.GuildWebhookCredentialCipher
+                .fromBase64(webhooks.key)
+            if (cipher == null) {
+                logger.warning("Guild webhook setup preview disabled: missing or invalid external key.")
+            } else {
+                val platforms = get().get<net.lumalyte.lg.application.services.PlatformDetectionService>()
+                val management = net.lumalyte.lg.infrastructure.services.GuildWebhookManagement(
+                    this, storage, cipher, platforms::isBedrockPlayer,
+                    deliveryActive = { webhooks.delivery && webhookSlot.ingress()?.isAvailable() == true },
+                    activityRouteChanged = { guild -> webhookSlot.ingress()?.activityRouteChanged(guild) },
+                )
+                webhookManagement = management
+                server.pluginManager.registerEvents(management, this)
+                server.pluginManager.registerEvents(
+                    net.lumalyte.lg.infrastructure.listeners.GuildWebhookActivityListener(
+                        publish = { guild, text ->
+                            webhookSlot.ingress()?.committedActivity(guild, text)
+                        },
+                        cachedPlayerName = { player -> Bukkit.getPlayer(player)?.name },
+                    ),
+                    this,
+                )
+                commandManager.registerCommand(GuildWebhookCommand(management, get().get(), get().get(), get().get()))
+            }
+        }
+
         registerNonClaimEvents(claimsEnabled)
+        if (webhooks.delivery) scheduleGuildWebhookDelivery(storage, webhookSlot, webhooks)
 
         // Repair Guild.level drift from XP (one-shot at startup; cheap if already in sync).
         try {
@@ -1599,7 +1650,81 @@ class LumaGuilds : JavaPlugin() {
         return get().get()
     }
 
+    private fun localGuildWebhookKey(storage: Storage<Database>): String? {
+        if (storage.dialect != SqlDialect.SQLITE) {
+            logger.warning("Guild webhook local key mode requires the single-server SQLite backend.")
+            return null
+        }
+        return try {
+            LocalGuildWebhookKey.loadOrCreate(dataFolder.toPath()) {
+                storage.connection.connection.use { connection ->
+                    connection.prepareStatement("SELECT 1 FROM guild_discord_webhook_routes LIMIT 1").use { query ->
+                        query.executeQuery().use { !it.next() }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            logger.warning("Guild webhook local key unavailable. Check owner-only permissions or restore the original key.")
+            null
+        }
+    }
+
+    /**
+     * Let the paired RoseChat provider and classifier initialize before checking channel types.
+     * Never claim the moderation bridge or guess that an unknown channel is private.
+     */
+    private fun scheduleGuildWebhookDelivery(
+        storage: Storage<Database>,
+        slot: GuildWebhookRuntimeSlot,
+        webhooks: GuildWebhookStartupSettings,
+    ) {
+        val key = webhooks.key
+        val expectedBridge = webhooks.classifierOwner
+        if (expectedBridge.isNullOrBlank() || net.lumalyte.lg.infrastructure.services.GuildWebhookCredentialCipher.fromBase64(key) == null) {
+            logger.warning("Guild webhook delivery disabled: no valid external key or approved private classifier configured.")
+            return
+        }
+        server.scheduler.runTaskLater(this, Runnable {
+            try {
+                val rose = server.pluginManager.getPlugin("RoseChat") as? RoseChat
+                val type = dev.rosewood.rosechat.hook.channel.rosechat.RoseChatChannel::class.java
+                type.getDeclaredMethod("captureRenderedPrivateChatAdmission", dev.rosewood.rosechat.hook.channel.rosechat.RoseChatChannel.AcceptedPrivateChat::class.java)
+                type.getDeclaredMethod("requiresPrivateLocalOnly")
+                val staff = rose?.staffService
+                val manager = dev.rosewood.rosechat.api.RoseChatAPI.getInstance().channelManager
+                val required = mapOf(
+                    ChatChannelIds.GUILD to LumaGuildsChannelType.GUILD,
+                    ChatChannelIds.MODCHAT to LumaGuildsChannelType.MODCHAT,
+                    ChatChannelIds.ADMINCHAT to LumaGuildsChannelType.ADMINCHAT,
+                    ChatChannelIds.ALLY to LumaGuildsChannelType.ALLY,
+                )
+                if (rose != null && staff != null && required.all { (id, channelType) ->
+                    (manager.getChannel(id) as? LumaGuildsChannel)?.channelType == channelType
+                }) {
+                    val runtime = GuildWebhookRuntime.open(true, key, { storage.connection.connection }, {
+                        rose.isEnabled && staff.bridgeOwner.orElse(null) == expectedBridge &&
+                            required.keys.all { staff.classifyChannel(it) == ChannelClassification.PRIVATE }
+                    }, { GuildDiscordWebhookDispatch(GuildWebhookHttpDelivery()) })
+                    if (runtime != null && slot.install(runtime)) {
+                        runtime.ingress.primeActivityRoutes()
+                        logger.info("Guild webhook delivery is enabled for explicitly opted-in guild streams.")
+                        return@Runnable
+                    }
+                }
+            } catch (_: Exception) {
+                // Never log exception details here; integrations could include credentials.
+            } catch (_: LinkageError) {
+                // Incompatible RoseChat releases retain normal Guilds features with no webhook delivery.
+            }
+            logger.warning("Guild webhook delivery disabled: paired RoseChat channels or private classifier unavailable.")
+        }, 40L)
+    }
+
     override fun onDisable() {
+        guildWebhookRuntimeSlot?.close()
+        guildWebhookRuntimeSlot = null
+        webhookManagement?.close()
+        webhookManagement = null
         // A migration failure aborts onEnable before pluginScope/Koin exist.
         // Bukkit may still invoke onDisable; there are no runtime services to tear down.
         if (!::pluginScope.isInitialized) {

@@ -618,6 +618,7 @@ fun socialModule() = module {
         net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatRankSettingsRepositorySQL(get())
     }
     single { net.lumalyte.lg.application.services.GuildChatRankSettingsService(get(), get()) }
+    single { net.lumalyte.lg.infrastructure.services.GuildWebhookRuntimeSlot() }
     single<net.lumalyte.lg.application.persistence.GuildChatReconnectSettingsRepository> {
         net.lumalyte.lg.infrastructure.persistence.guilds.GuildChatReconnectSettingsRepositorySQL(get())
     }
@@ -1203,6 +1204,8 @@ fun economyModule() = module {
                 }
                 override fun canDeposit(playerId: java.util.UUID, guildId: java.util.UUID) =
                     allowed(playerId, guildId, net.lumalyte.lg.domain.entities.RankPermission.DEPOSIT_TO_BANK)
+                override fun canDepositToVault(playerId: java.util.UUID, guildId: java.util.UUID) =
+                    allowed(playerId, guildId, net.lumalyte.lg.domain.entities.RankPermission.DEPOSIT_TO_VAULT)
                 override fun canDepositPhysical(playerId: java.util.UUID, guildId: java.util.UUID) =
                     members.getByPlayerAndGuild(playerId, guildId) != null
                 override fun canWithdraw(playerId: java.util.UUID, guildId: java.util.UUID) =

@@ -14,6 +14,13 @@
 # mariadb: Production-grade MySQL/MariaDB database (recommended for production)
 database_type: sqlite
 
+# Discord delivery stays off unless enabled here or by the operator environment.
+# Local mode requires SQLite, an owner-only key on POSIX, and the EnthusiaStaff private classifier.
+# Back up webhook-credentials/key securely; existing routes cannot be opened with a different key.
+# Guild owners still have to opt in separately for each destination. Applies on server startup.
+discord-webhooks:
+  enabled: false
+
 # Recruitment board and private in-game applications.
 recruitment:
   maximum_applications: 3
@@ -1153,3 +1160,7 @@ strikes:
     # punishment time, attribute to the player's current guild instead
     # (maximizes coverage of the "most troublesome guild" ranking).
     fallback_to_current_guild: true
+
+koth:
+  # Permanent XP per public Guild win, including each Blitz round. 0 disables win XP.
+  guild-win-xp: 50000

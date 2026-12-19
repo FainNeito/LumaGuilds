@@ -169,6 +169,30 @@ class VaultStartupRecoveryTest {
         } finally { MockBukkit.unmock() }
     }
 
+    @Test fun generatedButUnreadableChunksAreHeldWithoutImplicitBlockLoads() {
+        val spot = GuildVaultLocation(UUID.randomUUID(), 15, 65, 5)
+        val world = mockk<org.bukkit.World>()
+        every { world.uid } returns spot.worldId
+        every { world.minHeight } returns -64
+        every { world.maxHeight } returns 320
+        every { world.isChunkLoaded(0, 0) } returns false
+        every { world.isChunkGenerated(0, 0) } returns true
+        every { world.loadChunk(0, 0, false) } returns false
+        assertNull(vaultChestForRecovery(world, spot) { fail("unreadable target") })
+        verify(exactly = 0) { world.getBlockAt(any<Int>(), any<Int>(), any<Int>()) }
+
+        every { world.isChunkLoaded(0, 0) } returns true
+        every { world.isChunkLoaded(1, 0) } returns false
+        every { world.isChunkGenerated(1, 0) } returns true
+        every { world.loadChunk(1, 0, false) } returns false
+        val block = mockk<org.bukkit.block.Block>()
+        every { block.type } returns Material.AIR
+        every { world.getBlockAt(15, 65, 5) } returns block
+        assertNull(vaultChestForRecovery(world, spot) { fail("unreadable neighbor") })
+        verify(exactly = 0) { world.getBlockAt(16, 65, 5) }
+        verify(exactly = 0) { block.type = any() }
+    }
+
     @Test fun lateWorldIdentityIsCheckedAgainAfterDisappearanceAndDuplicateLoad() {
         val server = MockBukkit.mock()
         try {

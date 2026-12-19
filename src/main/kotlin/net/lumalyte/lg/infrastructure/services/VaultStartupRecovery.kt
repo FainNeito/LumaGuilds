@@ -21,15 +21,25 @@ internal fun vaultChestForRecovery(
     validLocation: () -> Boolean,
 ): Chest? {
     if (world.uid != spot.worldId || spot.y !in world.minHeight until world.maxHeight) return null
-    fun exists(x: Int, z: Int): Boolean = world.isChunkLoaded(x shr 4, z shr 4) ||
-        world.isChunkGenerated(x shr 4, z shr 4)
-    if (!exists(spot.x, spot.z)) return null
+    // Block reads can implicitly load chunks. Resolve them first without generating terrain.
+    fun existingChunkReady(x: Int, z: Int): Boolean? {
+        val chunkX = x shr 4
+        val chunkZ = z shr 4
+        if (world.isChunkLoaded(chunkX, chunkZ)) return true
+        if (!world.isChunkGenerated(chunkX, chunkZ)) return null
+        return world.loadChunk(chunkX, chunkZ, false)
+    }
+    if (existingChunkReady(spot.x, spot.z) != true) return null
     val block = world.getBlockAt(spot.x, spot.y, spot.z)
     if (block.type != Material.CHEST && !block.type.isAir) return null
     for ((dx, dz) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
         val x = spot.x + dx
         val z = spot.z + dz
-        if (exists(x, z) && world.getBlockAt(x, spot.y, z).type == Material.CHEST) return null
+        when (existingChunkReady(x, z)) {
+            true -> if (world.getBlockAt(x, spot.y, z).type == Material.CHEST) return null
+            false -> return null // Generated neighbor could not be inspected safely.
+            null -> Unit // No generated terrain, hence no neighboring chest.
+        }
     }
     // The same active-land-claim rule as a normal placement, after chunk resolution.
     if (!validLocation()) return null
