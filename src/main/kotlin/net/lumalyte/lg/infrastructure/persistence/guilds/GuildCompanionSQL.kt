@@ -50,8 +50,23 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
         if (installed(c, binding.server) != binding) return false
         val where = " WHERE server_id=? AND revision=?"
         return when (action) {
-            "roles" -> c.change("UPDATE guild_discord_companion SET sync_roles=1-sync_roles, revision=?" + where,
-                UUID.randomUUID(), binding.server, binding.revision)
+            "roles" -> {
+                val next = UUID.randomUUID()
+                check(c.autoCommit)
+                c.autoCommit = false
+                try {
+                    val changed = c.change("UPDATE guild_discord_companion SET sync_roles=1-sync_roles, revision=?" + where,
+                        next, binding.server, binding.revision)
+                    if (changed) c.change("UPDATE guild_discord_options SET revision=?" + where, next, binding.server, binding.revision)
+                    c.commit()
+                    changed
+                } catch (e: Exception) {
+                    c.rollback()
+                    throw e
+                } finally {
+                    c.autoCommit = true
+                }
+            }
             "disconnect" -> c.change("DELETE FROM guild_discord_companion" + where, binding.server, binding.revision)
             else -> false
         }
@@ -97,6 +112,76 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
             WHERE m.guild_id=? AND m.player_id=?""", guild, player,
     ) { Rank(it.getString(1), it.getString(2)) }.singleOrNull()
 
+    // Preferences are scoped to a single installation. An unpaired server cannot
+    // recover settings by pairing again, even with the same Minecraft guild.
+    fun preferences(c: Connection, b: Binding) = c.rows(
+        "SELECT topic,setting FROM guild_discord_options WHERE revision=? AND server_id=?", b.revision, b.server,
+    ) { it.getString(1) to it.getString(2) }.toMap()
+
+    fun subscribed(c: Connection, topic: String) = c.rows(
+        """SELECT o.server_id FROM guild_discord_options o JOIN guild_discord_companion b
+            ON b.server_id=o.server_id AND b.revision=o.revision WHERE o.topic=?""", topic,
+    ) { it.getString(1) }.mapNotNull { installed(c, it) }
+
+    fun preference(c: Connection, b: Binding, topic: String, value: String?): Boolean {
+        if (installed(c, b.server) != b) return false
+        val where = " WHERE revision=? AND topic=?"
+        if (value == null) {
+            c.change("DELETE FROM guild_discord_options" + where, b.revision, topic)
+        } else if (topic in preferences(c, b)) {
+            c.change("UPDATE guild_discord_options SET setting=?" + where, value, b.revision, topic)
+        } else {
+            c.change("INSERT INTO guild_discord_options (server_id,revision,topic,setting) VALUES (?,?,?,?)",
+                b.server, b.revision, topic, value)
+        }
+        return true
+    }
+
+    fun voiceAccounts(c: Connection, room: String) = c.rows(
+        "SELECT account_id FROM guild_discord_voice WHERE room_id=?", room,
+    ) { it.getString(1) }
+
+    fun trackVoice(c: Connection, room: String, account: String) = c.change(
+        "INSERT INTO guild_discord_voice (room_id,account_id) VALUES (?,?)", room, account,
+    )
+
+    fun untrackVoice(c: Connection, room: String, account: String) = c.change(
+        "DELETE FROM guild_discord_voice WHERE room_id=? AND account_id=?", room, account,
+    )
+
+    fun voiceRooms(c: Connection) = c.rows(
+        "SELECT server_id,revision,setting FROM guild_discord_options WHERE topic='voice'",
+    ) { Triple(it.getString(1), it.getString(2), it.getString(3)) }
+
+    fun forgetRoom(c: Connection, revision: String, room: String) = c.change(
+        "DELETE FROM guild_discord_options WHERE topic='voice' AND revision=? AND setting=?", revision, room,
+    )
+
+    fun contributors(c: Connection, guild: UUID) = c.rows(
+        """SELECT t.actor_id, SUM(CASE WHEN t.type='DEPOSIT' THEN t.amount
+            ELSE -1 * (t.amount + t.fee) END) AS net_gold
+            FROM bank_transactions t JOIN members m ON m.guild_id=t.guild_id AND m.player_id=t.actor_id
+            WHERE t.guild_id=? AND t.type IN ('DEPOSIT','WITHDRAWAL')
+            GROUP BY t.actor_id HAVING SUM(CASE WHEN t.type='DEPOSIT' THEN t.amount
+            ELSE -1 * (t.amount + t.fee) END)>0 ORDER BY net_gold DESC,t.actor_id LIMIT 10""", guild,
+    ) { UUID.fromString(it.getString(1)) to it.getLong(2) }
+
+    fun history(c: Connection, guild: UUID, page: Int) = c.rows(
+        """SELECT player_id,joined_at,departed_at,departure_reason FROM membership_history
+           WHERE guild_id=? ORDER BY joined_at DESC,player_id,departed_at LIMIT 13 OFFSET ${page.coerceIn(0, 100000) * 12}""", guild,
+    ) {
+        val end = it.getString(3)
+        val reason = when (it.getString(4)) {
+            "LEFT" -> "Left"
+            "KICKED" -> "Kicked"
+            "BANNED" -> "Banned"
+            "DISBANDED" -> "Disbanded"
+            else -> "Departed"
+        }
+        UUID.fromString(it.getString(1)) to ("Joined " + (it.getString(2)?.take(10) ?: "unknown") +
+            if (end == null) " • Current" else " • $reason " + end.take(10))
+    }
+
     fun servers(c: Connection) = c.rows(
         "SELECT server_id FROM guild_discord_companion WHERE sync_roles=1 UNION SELECT server_id FROM guild_discord_grants",
     ) { it.getString(1) }
@@ -130,6 +215,11 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
             s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_companion (
                 server_id VARCHAR(20) PRIMARY KEY, guild_id VARCHAR(36) NOT NULL UNIQUE, owner_id VARCHAR(36) NOT NULL,
                 revision VARCHAR(36) NOT NULL, sync_roles INTEGER NOT NULL)""")
+            s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_voice (
+                room_id VARCHAR(20) NOT NULL, account_id VARCHAR(20) NOT NULL, PRIMARY KEY(room_id,account_id))""")
+            s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_options (
+                server_id VARCHAR(20) NOT NULL, revision VARCHAR(36) NOT NULL, topic VARCHAR(24) NOT NULL,
+                setting VARCHAR(120) NOT NULL, PRIMARY KEY(revision,topic))""")
             s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_roles (
                 server_id VARCHAR(20) NOT NULL, rank_id VARCHAR(36) NOT NULL, role_id VARCHAR(20) NOT NULL UNIQUE,
                 PRIMARY KEY(server_id,rank_id))""")

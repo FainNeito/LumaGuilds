@@ -6,6 +6,7 @@ import dev.rosewood.rosechat.message.RosePlayer
 import github.scarsz.discordsrv.DiscordSRV
 import github.scarsz.discordsrv.dependencies.jda.api.JDA
 import github.scarsz.discordsrv.dependencies.jda.api.JDABuilder
+import github.scarsz.discordsrv.dependencies.jda.api.utils.cache.CacheFlag
 import github.scarsz.discordsrv.dependencies.jda.api.events.message.guild.GuildMessageReceivedEvent
 import github.scarsz.discordsrv.dependencies.jda.api.hooks.ListenerAdapter
 import github.scarsz.discordsrv.dependencies.jda.api.requests.GatewayIntent
@@ -71,7 +72,9 @@ internal class DiscordSrvGuildInbox(
             if (!GuildBot.allowed(token, primary.token)) return@submit
 
             // DiscordSRV shades JDA 4, whose enum predates the MESSAGE_CONTENT gateway bit.
-            val builder = JDABuilder.createLight(token, GatewayIntent.GUILD_MESSAGES).setEnableShutdownHook(false)
+            val builder = JDABuilder.createLight(token, GatewayIntent.GUILD_MESSAGES)
+                .enableCache(CacheFlag.MEMBER_OVERRIDES)
+                .setEnableShutdownHook(false)
             val bits = JDABuilder::class.java.getDeclaredField("intents").apply { isAccessible = true }
             bits.setInt(builder, bits.getInt(builder) or (1 shl 15))
             val session = builder.build()

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.lumalyte.lg.domain.gold.GuildGoldResult
 import net.lumalyte.lg.domain.gold.GuildGoldRejection
 import net.lumalyte.lg.application.persistence.BankRepository
@@ -261,6 +262,7 @@ class BankServiceBukkit(
         playerId: UUID,
         amount: Int,
     ) {
+        GuildNotices.send(guildId, "bank", "Deposited $amount gold.")
         runCatching { bankDepositXpDeliveryService?.deliver(transactionId) }
             .onFailure { logger.warn("Bank XP delivery remains queued for $transactionId", it) }
         // Existing live notification only. Recovery cannot replay listeners that lack
@@ -316,6 +318,9 @@ class BankServiceBukkit(
             amount = amount, fee = Math.toIntExact(result.fee), description = description)
 
     private fun recordCanonicalHistory(transaction: BankTransaction) {
+        if (transaction.type == TransactionType.WITHDRAWAL) {
+            GuildNotices.send(transaction.guildId, "bank", "Withdrew " + transaction.amount + " gold.")
+        }
         runCatching { bankRepository.recordTransaction(transaction) }
             .onFailure { logger.warn("Failed to record compatibility history for ${transaction.id}", it) }
         runCatching { vaultInventoryManager.refreshGoldDisplay(transaction.guildId) }

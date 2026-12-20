@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.application.services.GuildNotices
 import net.lumalyte.lg.application.persistence.GuildInvitationRepository
 import net.lumalyte.lg.application.services.InviteBlockService
 import net.lumalyte.lg.domain.entities.GuildInvitation
@@ -70,6 +71,7 @@ object GuildInvitationManager {
         } catch (_: Exception) {
             // Apollo is optional; durable invitation persistence already succeeded.
         }
+        GuildNotices.send(guildId, "invites", "A guild invitation was sent.")
         return Result.SENT
     }
 
