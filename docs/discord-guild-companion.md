@@ -66,3 +66,54 @@ denied cross-guild requests and stale buttons, current and lifetime pagination,
 hidden presence, level and balance parity, role promotion and revocation after
 unlink and restart. Test permission loss and recovery, owner transfer, disband
 and disconnect. Existing webhook messages should continue exactly once.
+
+## Phase 2
+
+The pilot allowlist still applies. Run these commands in the paired Discord server.
+Use the linked Minecraft owner with Manage Server for all configuration.
+Pairing alone enables no channel posts, voice grants or new permissions.
+
+| Command | Result |
+|---|---|
+| `/guild roster` | Current ranks and visible online status. Hidden staff appear offline. |
+| `/guild history` | Owner-only membership periods, including departures and returns. No notes. |
+| `/guild stats` | Level, XP, vault balance, counts and public guild KOTH wins when available. |
+| `/guild leaderboard` | Top ten current members by positive net gold from bank history, after withdrawals and fees. |
+| `/guild alerts topic:dashboard enabled:true` | Post a dashboard here and edit it about once a minute. |
+| `/guild brand color:#FF9900 name:Enthusiast` | Customize the title and color of activity embeds. Omit the name to use the guild name. |
+| `/guild voice enabled:true` | Create a private voice room. Members request access with `/guild voice`. |
+
+### Activity feeds
+
+Run `/guild alerts` in a private text channel you manage. Pick one destination per
+topic. Everyone with channel access can see the posts, including unlinked users.
+Review role permissions before enabling. Deny View Channel for everyone by
+default and grant the bot View Channel, Send Messages and Embed Links.
+Avoid DiscordSRV bridges, the console and duplicate activity webhooks.
+
+- members covers joins, departures, removals, rank changes and renames.
+- bank reports deposited and withdrawn gold without transaction descriptions.
+- progress reports levels, unlocked perks and prestige.
+- koth announces public starts and the paired guild's wins.
+- invites and applications report new activity without names or answers.
+- dashboard includes vault balance and visible online count.
+
+Use enabled:false to stop a topic. Existing posts remain. Disable and enable
+the dashboard again if its message was deleted. Delivery is best effort.
+Check `/guild setup` for routes. A new pairing starts with empty settings.
+
+### Voice access
+
+The owner and bot need Manage Channels and Manage Roles to enable voice.
+The bot needs Connect. Keep Administrator off. Leave the room's permission
+overrides under bot control. The bot checks tracked access approximately once
+per minute. Disable with `/guild voice enabled:false` before uninstalling.
+Channels stay in place. Check overrides manually if you remove the bot or
+change its permissions before cleanup. Discord administrators retain access.
+
+### Pilot checks after restart
+
+Check the global commands after Discord propagates them. Compare the dashboard
+with in-game stats, test an unlinked account and a vanished member, then move
+a feed and verify only the new channel receives activity. Confirm voice access
+is revoked after leaving. Verify a non-pilot guild cannot pair or configure a feed.

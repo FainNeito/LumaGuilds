@@ -1,5 +1,9 @@
 package net.lumalyte.lg.infrastructure.services
 
+import github.scarsz.discordsrv.dependencies.jda.api.interactions.commands.OptionType
+import github.scarsz.discordsrv.dependencies.jda.api.interactions.commands.build.OptionData
+import net.lumalyte.lg.application.services.GuildNotices
+import java.util.concurrent.Executors
 import github.scarsz.discordsrv.DiscordSRV
 import github.scarsz.discordsrv.dependencies.jda.api.JDA
 import github.scarsz.discordsrv.dependencies.jda.api.Permission
@@ -38,6 +42,21 @@ internal class DiscordGuildCompanion(
     private val queue = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "Guild companion commands").apply { isDaemon = true } })
     private val sync = DiscordGuildRoles(session, db, connect, ::ready)
+    private val koth = CompanionKoth(plugin)
+    private val channels = CompanionChannels(session, db, connect, ::ready, ::linked, ::summary)
+    private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "Guild dashboard").apply { isDaemon = true } }
+    private val sink: (UUID?, String, String) -> Unit = { guild, topic, text ->
+        enqueue { channels.send(guild, topic, text) }
+    }
+
+    private fun enqueue(task: () -> Unit) {
+        try {
+            queue.execute { runCatching(task).onFailure { plugin.logger.fine("Guild companion activity unavailable.") } }
+        } catch (_: RejectedExecutionException) {
+            // Optional activity must never block gameplay.
+        }
+    }
+
     private data class Panel(val text: String, val buttons: List<Button> = emptyList())
 
     private fun ready() = !queue.isShutdown && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
@@ -45,19 +64,36 @@ internal class DiscordGuildCompanion(
 
     fun start() {
         session.addEventListener(this)
-        val commands = listOf(
-            CommandData("guild", "Enthusia guild companion").addSubcommands(
-                SubcommandData("setup", "Connect your guild and manage rank synchronization"),
-                SubcommandData("info", "View guild level, XP, balance and membership"),
-            ),
-            CommandData("online", "View online guild members"),
-            CommandData("roster", "Browse the guild roster"),
-        )
-        commands.forEach { command ->
+        commands().forEach { command ->
             session.upsertCommand(command).queue({}, { plugin.logger.warning("Guild bot command registration failed.") })
         }
         sync.start()
+        GuildNotices.sink.set(sink)
+        Bukkit.getScheduler().runTask(plugin, Runnable { if (!queue.isShutdown) koth.start() })
+        timer.scheduleWithFixedDelay({ enqueue(channels::reconcile) }, 10, 60, TimeUnit.SECONDS)
     }
+
+    private fun commands() = listOf(
+        CommandData("guild", "Enthusia guild companion").addSubcommands(
+            SubcommandData("setup", "Connect your guild and manage rank synchronization"),
+            SubcommandData("info", "View guild level, XP, balance and membership"),
+            SubcommandData("stats", "View guild statistics and KOTH wins"),
+            SubcommandData("roster", "View ranks and online status"),
+            SubcommandData("history", "Owner only • membership history"),
+            SubcommandData("leaderboard", "Top ten current members by net gold contributed"),
+            SubcommandData("alerts", "Owner • share an activity feed or dashboard in this private channel")
+                .addOptions(OptionData(OptionType.STRING, "topic", "Choose a feed", true).apply {
+                    CompanionActivity.topics.forEach { addChoice(it, it) }
+                }).addOption(OptionType.BOOLEAN, "enabled", "Post here or disable the feed", true),
+            SubcommandData("brand", "Owner • customize activity embeds")
+                .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00", true)
+                .addOption(OptionType.STRING, "name", "Title or omit for guild name"),
+            SubcommandData("voice", "Access the guild voice room")
+                .addOption(OptionType.BOOLEAN, "enabled", "Owner only • create a room or revoke access"),
+        ),
+        CommandData("online", "View online guild members"),
+        CommandData("roster", "Browse the guild roster"),
+    )
 
     override fun onSlashCommand(event: SlashCommandEvent) {
         val action = when (event.name) {
@@ -75,7 +111,7 @@ internal class DiscordGuildCompanion(
 
     override fun onGuildLeave(event: GuildLeaveEvent) {
         // An uninstall revokes this server's pairing. Keep outstanding grants for cleanup if it returns.
-        if (!queue.isShutdown) queue.execute {
+        enqueue {
             connect().use { c -> db.installed(c, event.guild.id)?.let { db.configure(c, it, "disconnect") } }
         }
     }
@@ -111,7 +147,9 @@ internal class DiscordGuildCompanion(
         val action = request.substringBefore(':')
         val argument = request.substringAfter(':', "")
         val binding = connect().use { db.access(it, server.id, player) }
-        if (action in setOf("setup", "pair", "roles", "disconnect", "confirm")) {
+        val configure = event is SlashCommandEvent && (action in setOf("alerts", "brand") ||
+            (action == "voice" && event.getOption("enabled") != null))
+        if (configure || action in setOf("setup", "pair", "roles", "disconnect", "confirm")) {
             val manager = server.retrieveMemberById(event.user.id, true).complete()
             val canManage = manager.hasPermission(Permission.MANAGE_SERVER)
             val canSync = manager.hasPermission(Permission.MANAGE_ROLES)
@@ -131,6 +169,7 @@ internal class DiscordGuildCompanion(
             }
             if (!CompanionPolicy.canEdit(binding.owner == player, canManage, canSync, action == "roles" && !binding.sync))
                 return Panel("Only the guild owner can manage setup. Enabling sync also requires Manage Roles.")
+            if (configure) return Panel(channels.configure(binding, event, manager))
             if (action == "setup") return setup(server, binding)
             if (argument != binding.revision) return Panel("Setup changed. Reopen /guild setup.")
             if (action == "confirm") return Panel("Disconnect the companion and remove synced assignments? Chat stays separate.",
@@ -143,7 +182,8 @@ internal class DiscordGuildCompanion(
                 ?: Panel("Companion disconnected. Leave the bot installed until role cleanup finishes.")
         }
         if (binding == null) return Panel("The guild owner can connect this server with /guild setup. Membership is required.")
-        val result = view(binding, player, action, argument.toIntOrNull() ?: 0)
+        val result = if (action == "voice") Panel(channels.voice(binding, server, event.user.id))
+            else view(binding, player, action, argument.toIntOrNull() ?: 0)
         if (!ready() || linked(event.user.id) != player || connect().use { db.access(it, server.id, player) } != binding)
             return Panel("Guild access changed. Try again.")
         return result
@@ -156,6 +196,7 @@ internal class DiscordGuildCompanion(
         return Panel("**Enthusia • " + label(name) + "**\nRank sync • $status   |   Manage Roles • $permission\n" +
             "Sync creates cosmetic roles for linked members. Keep them below the bot and free of permissions. " +
             "Keep the bot installed during cleanup.\n" + sync.status(server.id) +
+            channels.status(b) + "\n" + channels.failures[b.server].orEmpty() +
             "\nUse /g webhook on SMP to set up chat separately.",
             listOf(Button.primary("lgc:roles:" + b.revision, if (b.sync) "Disable role sync" else "Enable role sync"),
                 Button.secondary("lgc:setup", "Refresh"), Button.secondary("lgc:info", "Guild info"),
@@ -165,19 +206,42 @@ internal class DiscordGuildCompanion(
     private fun <T> onServer(task: () -> T): T =
         Bukkit.getScheduler().callSyncMethod(plugin, Callable { task() }).get(3, TimeUnit.SECONDS)
 
+    private fun summary(b: Binding): String {
+        val (stats, members) = connect().use { db.stats(it, b.guild) to db.members(it, b.guild).keys }
+        if (stats == null) return "Guild unavailable."
+        val (online, wins) = onServer {
+            members.count { GuildPlayerPresence.visible(Bukkit.getPlayer(it)) } to koth.wins(b.guild)
+        }
+        return "**" + label(stats.name) + "**\nLevel " + stats.level + " • " + stats.xp +
+            " XP\nVault • " + stats.balance + " gold\nMembers • " + members.size +
+            "   Online • " + online + "\nKOTH wins • " + (wins ?: "Unavailable")
+    }
+
     private fun view(b: Binding, player: UUID, action: String, requested: Int): Panel {
         val owner = b.owner == player
-        if (action == "lifetime" && !owner) return Panel("Lifetime history is owner-only.")
+        if (action in setOf("lifetime", "history") && !owner) return Panel("Lifetime history is owner-only.")
+        val nav = mutableListOf(Button.secondary("lgc:roster", "Roster"), Button.secondary("lgc:online", "Online"))
+        if (owner) nav.add(Button.secondary("lgc:lifetime", "Lifetime"))
+        if (action == "info" || action == "stats") return Panel(summary(b), nav)
+        if (action == "history" || action == "leaderboard") {
+            val page = requested.coerceIn(0, 100000)
+            val history = action == "history"
+            val rows = if (history) connect().use { db.history(it, b.guild, page) } else
+                connect().use { db.contributors(it, b.guild) }.map { it.first to (it.second.toString() + " net gold") }
+            if (history && page > 0) nav.add(Button.primary("lgc:history:" + (page - 1), "Previous"))
+            if (rows.size > 12) nav.add(Button.primary("lgc:history:" + (page + 1), "Next"))
+            val lines = onServer {
+                rows.take(12).mapIndexed { i, (id, detail) ->
+                    val name = Bukkit.getOfflinePlayer(id).name ?: "Unknown-" + id.toString().take(8)
+                    (if (history) "" else (i + 1).toString() + ". ") + "`" + label(name) + "` • " + detail
+                }
+            }
+            val title = if (history) "Membership history • Page " + (page + 1) else "Top contributors"
+            return Panel("**$title**\n" + lines.joinToString("\n").ifEmpty { "No records yet." }, nav)
+        }
         val current = connect().use { db.members(it, b.guild) }
         if (player !in current) return Panel("Membership required.")
         val online = onServer { current.keys.filter { GuildPlayerPresence.visible(Bukkit.getPlayer(it)) } }
-        val nav = mutableListOf(Button.secondary("lgc:roster", "Roster"), Button.secondary("lgc:online", "Online"))
-        if (owner) nav.add(Button.secondary("lgc:lifetime", "Lifetime"))
-        if (action == "info") {
-            val stats = connect().use { db.stats(it, b.guild) } ?: return Panel("Guild unavailable.")
-            return Panel("**" + label(stats.name) + "**\nLevel " + stats.level + " • " + stats.xp +
-                " XP\nVault • " + stats.balance + " gold\nMembers • " + current.size + "   Online • " + online.size, nav)
-        }
         val ids = when (action) {
             "online" -> online
             "lifetime" -> connect().use { db.lifetime(it, b.guild) }.toList()
@@ -192,7 +256,7 @@ internal class DiscordGuildCompanion(
             visible.map { id ->
                 val name = Bukkit.getOfflinePlayer(id).name ?: "Unknown-" + id.toString().take(8)
                 val rank = current[id]?.let { label(RankNameContent.plain(it.name)) } ?: departures[id] ?: "Former member"
-                "`" + label(name) + "` • " + rank
+                "`" + label(name) + "` • " + rank + if (action == "roster") (if (id in online) " • Online" else " • Offline") else ""
             }
         }
         if (page > 0) nav.add(Button.primary("lgc:$action:" + (page - 1), "Previous"))
@@ -203,7 +267,10 @@ internal class DiscordGuildCompanion(
     }
 
     override fun close() {
+        GuildNotices.sink.compareAndSet(sink, null)
+        timer.shutdownNow()
         queue.shutdownNow()
+        koth.close()
         sync.close()
         session.removeEventListener(this)
     }
