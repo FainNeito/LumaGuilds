@@ -8,6 +8,19 @@ Keep the bot credentials and gateway settings in [guild chat setup](discord-guil
 Discord guild installation must support bot and application commands. The bot
 registers global commands on its own application. Allow time for propagation.
 
+### Restricted rollout
+
+At startup the plugin reads `plugins/LumaGuilds/guild-bot-access.txt`.
+Use one `guild=<Minecraft guild UUID>` or `owner=<Minecraft player UUID>`
+per line. Either match permits the guild, subject to existing ownership,
+membership and Discord checks. A file containing only `all` allows a public
+rollout. Missing, empty or invalid files deny bot access for every guild.
+
+This controls in-game invites, pairing, views, role sync and Discord-to-game
+delivery, including existing pairings. Existing one-way webhook delivery
+remains available. Discord installation alone confers no guild access.
+Changes take effect on the next normal startup.
+
 ### Connect a guild
 
 1. Use /link on SMP. The Minecraft owner opens /g webhook and chooses Invite Bot.
