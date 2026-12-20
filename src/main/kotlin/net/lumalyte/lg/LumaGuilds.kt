@@ -1714,7 +1714,7 @@ class LumaGuilds : JavaPlugin() {
                                 )
                                 management.provider = inbox
                                 inbox.start()
-                                logger.info("Discord guild inbox registered for opted-in guild chat channels.")
+                                logger.info("Checking dedicated Discord guild bot configuration.")
                             } catch (_: LinkageError) {
                                 logger.warning("Discord guild inbox unavailable. Check DiscordSRV compatibility.")
                             } catch (_: Exception) {

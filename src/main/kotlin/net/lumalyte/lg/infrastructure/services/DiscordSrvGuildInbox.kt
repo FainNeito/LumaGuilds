@@ -4,8 +4,11 @@ import dev.rosewood.rosechat.RoseChat
 import dev.rosewood.rosechat.api.RoseChatAPI
 import dev.rosewood.rosechat.message.RosePlayer
 import github.scarsz.discordsrv.DiscordSRV
-import github.scarsz.discordsrv.api.Subscribe
-import github.scarsz.discordsrv.api.events.DiscordGuildMessageReceivedEvent
+import github.scarsz.discordsrv.dependencies.jda.api.JDA
+import github.scarsz.discordsrv.dependencies.jda.api.JDABuilder
+import github.scarsz.discordsrv.dependencies.jda.api.events.message.guild.GuildMessageReceivedEvent
+import github.scarsz.discordsrv.dependencies.jda.api.hooks.ListenerAdapter
+import github.scarsz.discordsrv.dependencies.jda.api.requests.GatewayIntent
 import github.scarsz.discordsrv.dependencies.jda.api.Permission
 import github.scarsz.discordsrv.dependencies.jda.api.entities.MessageType
 import github.scarsz.discordsrv.dependencies.jda.api.entities.TextChannel
@@ -47,9 +50,57 @@ internal class DiscordSrvGuildInbox(
         .followRedirects(HttpClient.Redirect.NEVER).build()
     @Volatile private var channels = emptyMap<String, String>()
 
-    override fun start() {
-        DiscordSRV.api.subscribe(this)
-        submit { connection().use(::refresh) }
+    @Volatile private var client: JDA? = null
+    @Volatile private var invite: String? = null
+
+    override fun inviteUrl(): String? = invite?.takeIf {
+        !worker.isShutdown && DiscordSRV.isReady && client?.status == JDA.Status.CONNECTED
+    }
+
+    override fun start() = submit {
+        var candidate: JDA? = null
+        try {
+            val token = System.getenv("LUMAGUILDS_DISCORD_BOT_TOKEN")?.trim()
+                ?: plugin.dataFolder.resolve("guild-chat-bot.token").takeIf { it.isFile }?.readText()?.trim()
+                ?: return@submit
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
+            while (!DiscordSRV.isReady && System.nanoTime() < deadline) Thread.sleep(500)
+            if (!DiscordSRV.isReady || worker.isShutdown) return@submit
+            val primary = DiscordSRV.getPlugin().jda
+            if (!GuildBot.allowed(token, primary.token)) return@submit
+
+            // DiscordSRV shades JDA 4, whose enum predates the MESSAGE_CONTENT gateway bit.
+            val builder = JDABuilder.createLight(token, GatewayIntent.GUILD_MESSAGES).setEnableShutdownHook(false)
+            val bits = JDABuilder::class.java.getDeclaredField("intents").apply { isAccessible = true }
+            bits.setInt(builder, bits.getInt(builder) or (1 shl 15))
+            val session = builder.build()
+            candidate = session
+            val readyBy = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
+            while (session.status != JDA.Status.CONNECTED) {
+                if (worker.isShutdown || session.status == JDA.Status.SHUTDOWN || System.nanoTime() >= readyBy) return@submit
+                Thread.sleep(500)
+            }
+            val app = session.retrieveApplicationInfo().submit().get(8, TimeUnit.SECONDS)
+            if (app.id != session.selfUser.id) return@submit
+            val url = GuildBot.invite(app.id, primary.selfUser.id, app.isBotPublic, app.doesBotRequireCodeGrant())
+                ?: return@submit
+            connection().use(::refresh)
+            session.addEventListener(object : ListenerAdapter() {
+                override fun onGuildMessageReceived(event: GuildMessageReceivedEvent) = receive(event)
+            })
+            synchronized(this) {
+                if (worker.isShutdown) return@submit
+                client = session
+                invite = url
+                candidate = null
+            }
+            plugin.logger.info("Dedicated guild chat bot connected.")
+        } finally {
+            candidate?.shutdownNow()
+            if (client == null && !worker.isShutdown) {
+                plugin.logger.warning("Guild inbox offline. Check separate bot credentials, intents and public installation.")
+            }
+        }
     }
 
     // Setup runs on a separate worker. Invalidate pending callbacks immediately on revocation.
@@ -75,7 +126,11 @@ internal class DiscordSrvGuildInbox(
 
     private fun safe(channel: TextChannel): Boolean {
         val srv = DiscordSRV.getPlugin()
-        return DiscordSRV.isReady && srv.isEnabled && srv.jda.getTextChannelById(channel.id) === channel &&
+        val session = client ?: return false
+        return DiscordSRV.isReady && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
+            session === channel.jda && session.getTextChannelById(channel.id) === channel &&
+            session.selfUser.id != srv.jda.selfUser.id &&
+            !channel.guild.selfMember.hasPermission(Permission.ADMINISTRATOR) &&
             srv.consoleChannel?.id != channel.id &&
             srv.getDestinationGameChannelNameForTextChannel(channel) == null &&
             channel.guild.selfMember.hasPermission(channel, Permission.VIEW_CHANNEL)
@@ -90,15 +145,14 @@ internal class DiscordSrvGuildInbox(
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() != 200) return null
         val hook = JSONObject(response.body())
-        val channel = srv.jda.getTextChannelById(hook.getString("channel_id")) ?: return null
+        val channel = client?.getTextChannelById(hook.getString("channel_id")) ?: return null
         if (!safe(channel) || hook.getString("guild_id") != channel.guild.id) return null
         val admin = channel.guild.retrieveMemberById(account).submit().get(4, TimeUnit.SECONDS)
         channel.id.takeIf { admin.hasPermission(channel, Permission.MANAGE_CHANNEL) &&
             srv.accountLinkManager.getUuid(account) == owner }
     }.getOrNull()
 
-    @Subscribe
-    fun receive(event: DiscordGuildMessageReceivedEvent) {
+    private fun receive(event: GuildMessageReceivedEvent) {
         val channel = event.channel
         val generation = channels[channel.id] ?: return
         if (worker.isShutdown || !safe(channel)) return
@@ -151,9 +205,13 @@ internal class DiscordSrvGuildInbox(
         })
     }
 
+    @Synchronized
     override fun close() {
         worker.shutdownNow()
         channels = emptyMap()
-        DiscordSRV.api.unsubscribe(this)
+        invite = null
+        val session = client
+        client = null
+        session?.shutdownNow()
     }
 }
