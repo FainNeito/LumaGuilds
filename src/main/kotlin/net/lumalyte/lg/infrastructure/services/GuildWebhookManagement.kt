@@ -35,6 +35,8 @@ internal class GuildWebhookManagement(
 ) : Listener, AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val repository = GuildWebhookRouteRepositorySQL(cipher)
+    internal val inbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL(repository)
+    @Volatile var provider: GuildInboxProvider? = null
     private val enrollment = GuildWebhookEnrollmentGate(ownerAllowed = { !closed.get() })
     private val prompt = GuildWebhookSetupPrompt(plugin, isBedrock, enrollment)
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
@@ -44,12 +46,15 @@ internal class GuildWebhookManagement(
         val guild: UUID,
         val enabled: Set<GuildWebhookStream>,
         val ticket: GuildWebhookEnrollmentGate.Ticket? = null,
+        val channel: String? = null,
+        val feedback: String? = null,
     )
 
     fun open(player: Player, guildCandidates: List<UUID>, streamArgument: String?, action: String?) {
         if (closed.get()) return
         val stream = streamArgument?.let { requested -> GuildWebhookStream.entries.find { alias(it) == requested.lowercase(Locale.ROOT) } }
-        if ((streamArgument != null && stream == null) || (action != null && action !in setOf("connect", "disconnect"))) {
+        val change = stream == GuildWebhookStream.GUILD_CHAT && action in setOf("twoway", "oneway")
+        if (!change && ((streamArgument != null && stream == null) || (action != null && action !in setOf("connect", "disconnect")))) {
             tell(player, "Use /guild webhook to choose a stream. Enter a webhook URL only in the private form.")
             return
         }
@@ -58,6 +63,25 @@ internal class GuildWebhookManagement(
         query(player, { connection ->
             val guild = candidates.filter { repository.isOwner(connection, it, owner) }.singleOrNull()
                 ?: return@query null
+            if (change) {
+                val stamp = repository.findStamp(connection, guild, GuildWebhookStream.GUILD_CHAT)
+                    ?.takeIf { it.scope.owner == owner }
+                    ?: return@query Settings(guild, emptySet(), feedback = "Connect a guild chat webhook first.")
+                val bridge = provider
+                val feedback = if (action == "oneway") {
+                    inbox.disable(connection, stamp)
+                    "Discord to guild chat is off. Outgoing messages are unchanged."
+                } else {
+                    val route = repository.resolveStamp(connection, stamp)
+                    val channel = if (bridge != null && route != null && deliveryActive())
+                        bridge.verify(owner, route.destination) else null
+                    if (channel != null && inbox.enable(connection, stamp, channel))
+                        "Two-way guild chat enabled in Discord channel " + channel + "."
+                    else "Check /link, Manage Channels, bot access and the guild webhook. Use a dedicated channel."
+                }
+                bridge?.refresh(connection)
+                return@query Settings(guild, emptySet(), feedback = feedback)
+            }
             if (stream != null) {
                 val scope = GuildWebhookCredentialCipher.Scope(guild, owner, stream)
                 if (action == "connect") {
@@ -68,22 +92,27 @@ internal class GuildWebhookManagement(
                 if (action == "disconnect") {
                     enrollment.invalidateScope(scope)
                     repository.remove(connection, scope)
+                    if (stream == GuildWebhookStream.GUILD_CHAT) provider?.refresh(connection)
                     if (stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(guild)
                 }
             }
             val enabled = GuildWebhookStream.entries.filter { candidate ->
                 repository.find(connection, GuildWebhookCredentialCipher.Scope(guild, owner, candidate)) != null
             }.toSet()
-            Settings(guild, enabled)
+            val stamp = repository.findStamp(connection, guild, GuildWebhookStream.GUILD_CHAT)
+            Settings(guild, enabled, channel = stamp?.let { inbox.status(connection, it) })
         }) { result ->
             if (result == null) {
                 tell(player, "Webhook settings require one guild that you currently own.")
+            } else if (result.feedback != null) {
+                tell(player, result.feedback)
             } else if (stream != null && action == "connect") {
                 val currentTicket = result.ticket
                 if (currentTicket == null || !prompt.open(player, currentTicket) { ticket, raw ->
                     query(player, { connection ->
                         enrollment.submit(ticket, owner, raw) { requested, destination ->
                             repository.save(connection, storage.dialect, requested, destination).also { saved ->
+                                if (saved && requested.stream == GuildWebhookStream.GUILD_CHAT) provider?.refresh(connection)
                                 if (saved && requested.stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(requested.guild)
                             }
                         }
@@ -100,6 +129,13 @@ internal class GuildWebhookManagement(
                 }) tell(player, "This client cannot open the private webhook form. No chat fallback is available.")
             } else {
                 showSettings(player, result.enabled)
+                if (GuildWebhookStream.GUILD_CHAT in result.enabled) {
+                    val actionName = if (result.channel == null) "twoway" else "oneway"
+                    val command = "/g webhook guild " + actionName
+                    tell(player, "Discord to guild chat: " + (result.channel ?: "Off") +
+                        ". Two-way relays linked guild members' messages from the webhook channel.")
+                    player.sendMessage(Component.text(command, gold).clickEvent(ClickEvent.suggestCommand(command)))
+                }
             }
         }
     }
@@ -191,7 +227,11 @@ internal class GuildWebhookManagement(
     fun disband(event: GuildDisbandedEvent) = enrollment.invalidateGuild(event.guild.id)
 
     override fun close() {
-        if (closed.compareAndSet(false, true)) worker.shutdownNow()
+        if (closed.compareAndSet(false, true)) {
+            worker.shutdownNow()
+            provider?.close()
+            provider = null
+        }
     }
 
     private companion object {

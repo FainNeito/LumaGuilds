@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookAudienceSQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookRouteRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
@@ -177,6 +178,64 @@ class GuildWebhookRelayTest {
             }
             pool.submit {}.get(5, TimeUnit.SECONDS)
             assertTrue(calls.isEmpty())
+        }
+    }
+
+    @Test
+    fun inboundNeedsActiveRouteConsentAndCurrentUnmutedMember() {
+        fixture { _, _, _ ->
+            val stream = GuildWebhookStream.GUILD_CHAT
+            val channel = "123456789012345678"
+            save(source, owner, stream, sourceUrl)
+            connect().use { c ->
+                val inbound = GuildInboxSQL(routes)
+                val stamp = assertNotNull(routes.findStamp(c, source, stream))
+                assertNull(inbound.admit(c, channel, sender))
+                assertTrue(inbound.enable(c, stamp, channel))
+                val admitted = assertNotNull(inbound.admit(c, channel, sender))
+                assertEquals(source, admitted.route.scope.guild)
+                assertTrue(channel in inbound.channels(c))
+                assertEquals(channel, inbound.status(c, stamp))
+                exec("DELETE FROM members WHERE player_id = '$sender'")
+                assertNull(inbound.admit(c, channel, sender))
+                exec("INSERT INTO members VALUES ('$sender', '$source', '${admitted.member.rank}', 'rejoined')")
+                assertTrue(inbound.admit(c, channel, sender) != admitted)
+                assertNull(inbound.admit(c, channel, allyOwner))
+                assertNull(inbound.admit(c, "223456789012345678", sender))
+                exec("INSERT INTO guild_penalties VALUES ('$source', 'GUILD_MUTE', 60000, '${System.currentTimeMillis()}')")
+                assertNull(inbound.admit(c, channel, sender))
+                exec("DELETE FROM guild_penalties")
+                inbound.disable(c, stamp)
+                assertNull(inbound.admit(c, channel, sender))
+                assertTrue(inbound.enable(c, stamp, channel))
+                assertTrue(inbound.admit(c, channel, sender)?.generation != admitted.generation)
+                save(source, owner, stream, sourceUrl)
+                assertNull(inbound.admit(c, channel, sender))
+                assertTrue(!inbound.enable(c, stamp, channel))
+            }
+        }
+    }
+
+    @Test
+    fun aChannelCannotServeTwoGuildsOrAnAdminStream() {
+        fixture { _, _, _ ->
+            val stream = GuildWebhookStream.GUILD_CHAT
+            val channel = "123456789012345678"
+            save(source, owner, stream, sourceUrl)
+            save(ally, allyOwner, stream, allyUrl)
+            save(source, owner, GuildWebhookStream.ADMIN_CHAT, allyUrl)
+            connect().use { c ->
+                val inbound = GuildInboxSQL(routes)
+                val stamp = assertNotNull(routes.findStamp(c, source, stream))
+                val admin = assertNotNull(routes.findStamp(c, source, GuildWebhookStream.ADMIN_CHAT))
+                assertTrue(!inbound.enable(c, admin, channel))
+                assertTrue(inbound.enable(c, stamp, channel))
+                assertTrue(!inbound.enable(c, assertNotNull(routes.findStamp(c, ally, stream)), channel))
+                assertNull(inbound.admit(c, channel, allyOwner))
+                GuildWebhookRouteRepositorySQL.clear(c, source)
+                assertNull(inbound.admit(c, channel, sender))
+                assertTrue(inbound.channels(c).isEmpty())
+            }
         }
     }
 
