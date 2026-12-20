@@ -1705,6 +1705,22 @@ class LumaGuilds : JavaPlugin() {
                     }, { GuildDiscordWebhookDispatch(GuildWebhookHttpDelivery()) })
                     if (runtime != null && slot.install(runtime)) {
                         runtime.ingress.primeActivityRoutes()
+                        val management = webhookManagement
+                        if (management != null && server.pluginManager.isPluginEnabled("DiscordSRV")) {
+                            try {
+                                val inbox = net.lumalyte.lg.infrastructure.services.DiscordSrvGuildInbox(
+                                    this, rose, management.inbox, { storage.connection.connection },
+                                    get().get(), get().get(), runtime.ingress::isAvailable,
+                                )
+                                management.provider = inbox
+                                inbox.start()
+                                logger.info("Discord guild inbox registered for opted-in guild chat channels.")
+                            } catch (_: LinkageError) {
+                                logger.warning("Discord guild inbox unavailable. Check DiscordSRV compatibility.")
+                            } catch (_: Exception) {
+                                logger.warning("Discord guild inbox unavailable. Check DiscordSRV startup.")
+                            }
+                        }
                         logger.info("Guild webhook delivery is enabled for explicitly opted-in guild streams.")
                         return@Runnable
                     }

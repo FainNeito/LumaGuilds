@@ -117,7 +117,9 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.setString(4, cipher.encrypt(scope, destination))
             statement.setString(5, scope.guild.toString())
             statement.setString(6, scope.owner.toString())
-            statement.executeUpdate() > 0
+            (statement.executeUpdate() > 0).also { changed ->
+                if (changed && scope.stream == GuildWebhookStream.GUILD_CHAT) GuildInboxSQL.clear(connection, scope.guild)
+            }
         }
     }
 
@@ -127,7 +129,9 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.setString(2, scope.stream.name)
             statement.setString(3, scope.owner.toString())
             statement.setString(4, scope.owner.toString())
-            statement.executeUpdate() == 1
+            (statement.executeUpdate() == 1).also { changed ->
+                if (changed && scope.stream == GuildWebhookStream.GUILD_CHAT) GuildInboxSQL.clear(connection, scope.guild)
+            }
         }
 
     companion object {
@@ -150,6 +154,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             OWNER_QUERY.replace("GUILD_ID", TABLE + ".guild_id") + ") = 1"
 
         fun create(connection: Connection) {
+            GuildInboxSQL.create(connection)
             connection.createStatement().use { statement ->
                 statement.execute(
                     "CREATE TABLE IF NOT EXISTS " + TABLE + " (" +
@@ -161,6 +166,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
         }
 
         fun clear(connection: Connection, guild: UUID) {
+            GuildInboxSQL.clear(connection, guild)
             connection.prepareStatement("DELETE FROM " + TABLE + " WHERE guild_id = ?").use { statement ->
                 statement.setString(1, guild.toString())
                 statement.executeUpdate()
