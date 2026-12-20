@@ -3,14 +3,21 @@
 ## Scope and setup
 
 Only ordinary guild chat accepts replies. Existing channels remain outbound only.
-No new credentials are stored. SMP uses its DiscordSRV bot, account links and
-the current encrypted guild webhook. No separate bot process is needed.
+Keep DiscordSRV private for account links. The separate bot runs within
+LumaGuilds, reusing the JDA library without sharing a session or listeners.
+Outgoing messages still use the encrypted webhook.
 
-1. The network operator must permit server installation of the DiscordSRV bot
-   and enable [Message Content](https://docs.discord.com/developers/events/gateway#message-content-intent).
-   Check multi-server DiscordSRV settings before distributing the bot invite.
-   Keep the main network guild configured. Do not grant Administrator.
-2. A server administrator installs the bot in the guild's Discord server.
+1. Create a dedicated public Discord application with Guild Install, bot scope,
+   zero requested permissions, no OAuth code grant and
+   [Message Content](https://docs.discord.com/developers/events/gateway#message-content-intent).
+   Supply its raw token privately via LUMAGUILDS_DISCORD_BOT_TOKEN or a
+   server-only `plugins/LumaGuilds/guild-chat-bot.token` before startup.
+   Never use the network token or put secrets in chat, source or logs.
+   Missing configuration disables invites and inbound messages. Check for
+   "Dedicated guild chat bot connected." after startup.
+2. The owner opens `/g webhook` and clicks Invite Bot or shares Copy Link
+   with someone who has Manage Server. Restrict inherited @everyone access.
+   Administrator permission blocks the relay.
    Give it View Channel in a dedicated private text channel. Do not map the
    channel to DiscordSRV game chat or the console. Tell participants that
    ordinary text from linked guild members will be visible in Minecraft.
@@ -41,6 +48,6 @@ Replacement, disconnect, disband and ownership transfer invalidate the route.
 
 Run `/g webhook guild oneway` to stop inbound and preserve outgoing delivery.
 Disconnect to stop both. No existing route is opted in by migration.
-After normal startup verify the inbox registration line, then use a consenting
+After normal startup verify the dedicated bot connection, then use a consenting
 test guild to check one message each way, an unlinked sender, ignored sender,
 muted sender, a different guild, visibility off, and the one-way switch.

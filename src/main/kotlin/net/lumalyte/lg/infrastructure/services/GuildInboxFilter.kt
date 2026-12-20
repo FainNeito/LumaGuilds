@@ -20,7 +20,21 @@ internal class GuildInboxFilter {
     }
 }
 
+internal object GuildBot {
+    fun allowed(token: String, networkToken: String): Boolean {
+        val primary = networkToken.removePrefix("Bot ").trim()
+        return primary.isNotBlank() && token.isNotBlank() && token.none(Char::isWhitespace) && token != primary
+    }
+
+    fun invite(id: String, network: String, publicBot: Boolean, codeGrant: Boolean): String? {
+        val snowflake = Regex("[1-9][0-9]{16,19}")
+        if (!publicBot || codeGrant || !snowflake.matches(id) || !snowflake.matches(network) || id == network) return null
+        return "https://discord.com/oauth2/authorize?client_id=$id&scope=bot&permissions=0&integration_type=0"
+    }
+}
+
 internal interface GuildInboxProvider : AutoCloseable {
+    fun inviteUrl(): String?
     fun start()
     fun verify(owner: UUID, destination: GuildWebhookDestination): String?
     fun refresh(connection: java.sql.Connection)

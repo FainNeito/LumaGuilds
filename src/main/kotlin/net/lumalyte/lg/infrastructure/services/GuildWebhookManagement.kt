@@ -167,6 +167,14 @@ internal class GuildWebhookManagement(
 
     private fun showSettings(player: Player, enabled: Set<GuildWebhookStream>) {
         tell(player, if (deliveryActive()) "Guild Discord webhooks" else "Guild Discord webhooks  |  Setup preview")
+        val invite = provider?.inviteUrl()
+        if (invite == null) {
+            tell(player, "Guild bot invite unavailable. One-way webhooks still work.")
+        } else {
+            player.sendMessage(Component.text("[Invite Bot]", gold).clickEvent(ClickEvent.openUrl(invite))
+                .append(Component.text("  [Copy Link]", cream).clickEvent(ClickEvent.copyToClipboard(invite))))
+            tell(player, "Allow View Channel only in your private guild chat channel. Keep Administrator off.")
+        }
         for ((stream, label) in LABELS) {
             val connected = stream in enabled
             val command = "/guild webhook " + alias(stream)
