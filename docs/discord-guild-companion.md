@@ -117,3 +117,31 @@ Check the global commands after Discord propagates them. Compare the dashboard
 with in-game stats, test an unlinked account and a vanished member, then move
 a feed and verify only the new channel receives activity. Confirm voice access
 is revoked after leaving. Verify a non-pilot guild cannot pair or configure a feed.
+
+## Phase 3
+
+Use the existing pilot pairing and /link. Commands reply privately. Minecraft
+guild rank permissions control access. Discord roles alone grant no authority.
+
+- `/guild applications` requires MANAGE_RECRUITMENT. Read pending answers and
+  offer membership or deny. An offer leaves admission and fee confirmation in game.
+- `/guild promote`, `/guild demote` and `/guild kick` require MANAGE_MEMBERS.
+  Choose a linked Discord user below your rank. Confirm within 60 seconds.
+  Rank changes move one step and cannot reach your own rank or ownership.
+  Kick removes the Minecraft membership only.
+- `/guild poll question minutes` and `/guild event title utc` require
+  SEND_ANNOUNCEMENTS. Polls last 1 minute to 7 days. Schedule events up to
+  365 days ahead in UTC using YYYY-MM-DD HH:mm. Discord displays local times.
+- Members use `/guild polls` and `/guild events` to browse newest first,
+  vote or RSVP. One response per linked Minecraft account can change until
+  the deadline. Disconnecting hides old posts from future installations.
+- The owner can use `/guild alerts topic:community enabled:true` in a private
+  channel for new posts, results and event starts. Notices are best effort,
+  checked about once per minute with a ten-minute catch-up window.
+- `/guild audit` requires VIEW_AUDIT_LOGS. It records bot moderation,
+  application decisions and post creation for the Minecraft guild. Answers
+  and individual votes stay out of this log. Check pending or unconfirmed
+  actions in game before retrying.
+
+After restart, test a denied member, a valid offer, a cancelled kick, a
+changed vote, an event start and a private audit read in the pilot guild.

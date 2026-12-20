@@ -58,6 +58,7 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
                     val changed = c.change("UPDATE guild_discord_companion SET sync_roles=1-sync_roles, revision=?" + where,
                         next, binding.server, binding.revision)
                     if (changed) c.change("UPDATE guild_discord_options SET revision=?" + where, next, binding.server, binding.revision)
+                    if (changed) c.change("UPDATE guild_discord_posts SET revision=? WHERE revision=?", next, binding.revision)
                     c.commit()
                     changed
                 } catch (e: Exception) {
@@ -210,11 +211,85 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
         "DELETE FROM guild_discord_grants WHERE server_id=? AND account_id=? AND role_id=?", server, account, role,
     )
 
+    data class Post(val id: UUID, val kind: String, val title: String, val due: Long, val yes: Int, val no: Int)
+    data class Audit(val actor: UUID, val action: String, val target: UUID, val result: String, val time: Long)
+
+    fun beginAudit(c: Connection, b: Binding, actor: UUID, action: String, target: UUID): UUID {
+        check(access(c, b.server, actor) == b)
+        val id = UUID.randomUUID()
+        check(c.change("INSERT INTO guild_discord_audit (id,guild_id,actor_id,action_name,target_id,result,created_at) " +
+            "VALUES (?,?,?,?,?,'pending',?)", id, b.guild, actor, action, target, System.currentTimeMillis()))
+        return id
+    }
+
+    fun finishAudit(c: Connection, id: UUID, result: String) =
+        c.change("UPDATE guild_discord_audit SET result=? WHERE id=? AND result='pending'", result, id)
+
+    fun audit(c: Connection, b: Binding, page: Int) = c.rows(
+        "SELECT actor_id,action_name,target_id,result,created_at FROM guild_discord_audit " +
+            "WHERE guild_id=? ORDER BY created_at DESC,id LIMIT 9 OFFSET " + page.coerceIn(0, 10000) * 8, b.guild,
+    ) { Audit(UUID.fromString(it.getString(1)), it.getString(2), UUID.fromString(it.getString(3)), it.getString(4), it.getLong(5)) }
+
+    fun createPost(c: Connection, b: Binding, actor: UUID, kind: String, title: String, now: Long, due: Long): UUID {
+        require(kind in setOf("poll", "event") && title.isNotBlank() && title.length <= 120 && due > now)
+        check(access(c, b.server, actor) == b)
+        val id = UUID.randomUUID()
+        check(c.change("INSERT INTO guild_discord_posts (id,revision,kind,title,created_at,due_at,announced) " +
+            "VALUES (?,?,?,?,?,?,0)", id, b.revision, kind, title, now, due))
+        return id
+    }
+
+    fun respond(c: Connection, b: Binding, actor: UUID, id: UUID, yes: Boolean, now: Long): Boolean {
+        if (access(c, b.server, actor) != b) return false
+        // Commands run on the single companion queue. A changed choice replaces the existing vote.
+        val open = "SELECT id FROM guild_discord_posts WHERE id=? AND revision=? AND due_at>?"
+        val value = if (yes) 1 else 0
+        if (c.rows("SELECT choice FROM guild_discord_responses WHERE post_id=? AND user_id=?", id, actor) {
+                it.getInt(1)
+            }.isEmpty()) {
+            return c.change("INSERT INTO guild_discord_responses (user_id,choice,post_id) SELECT ?,?,id " +
+                "FROM guild_discord_posts WHERE id=? AND revision=? AND due_at>?", actor, value, id, b.revision, now)
+        }
+        if (c.rows(open, id, b.revision, now) { it.getString(1) }.isEmpty()) return false
+        c.change("UPDATE guild_discord_responses SET choice=? WHERE post_id=? AND user_id=?", value, id, actor)
+        return true
+    }
+
+    private val totals = """SELECT p.id,p.kind,p.title,p.due_at,
+        (SELECT COUNT(*) FROM guild_discord_responses r WHERE r.post_id=p.id AND r.choice=1),
+        (SELECT COUNT(*) FROM guild_discord_responses r WHERE r.post_id=p.id AND r.choice=0)
+        FROM guild_discord_posts p WHERE p.revision=? """
+
+    private fun post(r: ResultSet) = Post(UUID.fromString(r.getString(1)), r.getString(2), r.getString(3),
+        r.getLong(4), r.getInt(5), r.getInt(6))
+
+    fun posts(c: Connection, b: Binding, kind: String, page: Int) = c.rows(
+        totals + "AND kind=? ORDER BY created_at DESC,id LIMIT 2 OFFSET " + page.coerceIn(0, 10000),
+        b.revision, kind, read = ::post)
+
+    fun due(c: Connection, b: Binding, now: Long) = c.rows(
+        totals + "AND announced=0 AND due_at<=? AND due_at>? ORDER BY due_at LIMIT 10",
+        b.revision, now, now - 600, read = ::post)
+
+    fun claimPost(c: Connection, b: Binding, id: UUID, now: Long) = c.change(
+        "UPDATE guild_discord_posts SET announced=1 WHERE revision=? AND id=? AND announced=0 AND due_at<=?",
+        b.revision, id, now)
+
     companion object {
         fun create(c: Connection) = c.createStatement().use { s ->
             s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_companion (
                 server_id VARCHAR(20) PRIMARY KEY, guild_id VARCHAR(36) NOT NULL UNIQUE, owner_id VARCHAR(36) NOT NULL,
                 revision VARCHAR(36) NOT NULL, sync_roles INTEGER NOT NULL)""")
+            s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_posts (
+                id VARCHAR(36) PRIMARY KEY, revision VARCHAR(36) NOT NULL, kind VARCHAR(8) NOT NULL,
+                title VARCHAR(120) NOT NULL, created_at BIGINT NOT NULL, due_at BIGINT NOT NULL, announced INTEGER NOT NULL)""")
+            s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_responses (
+                post_id VARCHAR(36) NOT NULL, user_id VARCHAR(36) NOT NULL, choice INTEGER NOT NULL,
+                PRIMARY KEY(post_id,user_id))""")
+            s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_audit (
+                id VARCHAR(36) PRIMARY KEY, guild_id VARCHAR(36) NOT NULL, actor_id VARCHAR(36) NOT NULL,
+                action_name VARCHAR(16) NOT NULL, target_id VARCHAR(36) NOT NULL,
+                result VARCHAR(16) NOT NULL, created_at BIGINT NOT NULL)""")
             s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_voice (
                 room_id VARCHAR(20) NOT NULL, account_id VARCHAR(20) NOT NULL, PRIMARY KEY(room_id,account_id))""")
             s.execute("""CREATE TABLE IF NOT EXISTS guild_discord_options (

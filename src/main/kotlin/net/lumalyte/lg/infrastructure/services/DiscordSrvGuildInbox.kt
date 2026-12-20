@@ -43,6 +43,7 @@ internal class DiscordSrvGuildInbox(
     private val members: MemberService,
     private val settings: ChatSettingsRepository,
     private val active: () -> Boolean,
+    private val services: CompanionServices,
 ) : GuildInboxProvider {
     private val worker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "LumaGuilds Discord inbox").apply { isDaemon = true } })
@@ -94,7 +95,7 @@ internal class DiscordSrvGuildInbox(
             })
             synchronized(this) {
                 if (worker.isShutdown) return@submit
-                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection)
+                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection) { services }
                 companion.start()
                 companionBot = companion
                 client = session
