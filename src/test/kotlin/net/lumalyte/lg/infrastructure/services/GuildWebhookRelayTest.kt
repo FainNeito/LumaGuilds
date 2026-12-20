@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GuildWebhookRelayTest {
@@ -178,6 +179,65 @@ class GuildWebhookRelayTest {
             }
             pool.submit {}.get(5, TimeUnit.SECONDS)
             assertTrue(calls.isEmpty())
+        }
+    }
+
+    @Test
+    fun companionScopesMembershipAndRevokesOnTransfer() {
+        fixture { _, _, _ ->
+            connect().use { c ->
+                val db = GuildInboxSQL(routes).companionStore
+                val server = "123456789012345678"
+                assertNull(db.bind(c, server, sender))
+                val binding = assertNotNull(db.bind(c, server, owner))
+                assertFalse(binding.sync)
+                assertNull(db.bind(c, server, allyOwner))
+                assertNull(db.bind(c, "223456789012345678", owner))
+                assertNull(db.access(c, server, allyOwner))
+                assertEquals(binding, db.access(c, server, sender))
+                assertTrue(db.configure(c, binding, "roles"))
+                assertFalse(db.configure(c, binding, "roles"))
+                val enabled = assertNotNull(db.access(c, server, owner))
+                assertTrue(enabled.sync)
+                db.remember(c, server, "rank", "role")
+                db.track(c, server, "account", "role")
+                assertEquals("role", db.roles(c, server)["rank"])
+                GuildWebhookRouteRepositorySQL.clear(c, source)
+                assertNull(db.access(c, server, owner))
+                assertFalse(db.configure(c, enabled, "roles"))
+                assertEquals(setOf("account" to "role"), db.grants(c, server))
+                db.forget(c, server, "account", "role")
+                assertTrue(db.grants(c, server).isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun companionReadsProgressionVaultAndDeduplicatedHistory() {
+        fixture { _, _, _ ->
+            connect().use { c ->
+                val db = GuildInboxSQL(routes).companionStore
+                c.createStatement().use { sql ->
+                    sql.execute("ALTER TABLE guilds ADD COLUMN level INT DEFAULT 1")
+                    sql.execute("ALTER TABLE guilds ADD COLUMN name TEXT DEFAULT 'Example'")
+                    sql.execute("ALTER TABLE ranks ADD COLUMN name TEXT DEFAULT 'Member'")
+                    sql.execute("CREATE TABLE guild_progression(guild_id TEXT, current_level INT, total_experience BIGINT)")
+                    sql.execute("INSERT INTO guild_progression VALUES ('$source', 7, 456)")
+                    sql.execute("CREATE TABLE vault_gold(guild_id TEXT, balance BIGINT)")
+                    sql.execute("INSERT INTO vault_gold VALUES ('$source', 987)")
+                    sql.execute("CREATE TABLE membership_history(guild_id TEXT, player_id TEXT, departed_at TEXT, departure_reason TEXT)")
+                    sql.execute("INSERT INTO membership_history VALUES ('$source','$sender','3','KICKED')," +
+                        "('$source','$allyOwner','1','LEFT'),('$source','$allyOwner','2','KICKED'),('$ally','$source','1','BANNED')")
+                }
+                val stats = assertNotNull(db.stats(c, source))
+                assertEquals(987L, stats.balance)
+                assertEquals(7, stats.level)
+                assertEquals(456L, stats.xp)
+                assertEquals(setOf(owner, sender), db.members(c, source).keys)
+                assertEquals(setOf(owner, sender, allyOwner), db.lifetime(c, source))
+                assertEquals(mapOf(allyOwner to "Kicked"), db.departures(c, source, listOf(allyOwner, sender)))
+                assertTrue(db.departures(c, source, emptyList()).isEmpty())
+            }
         }
     }
 
