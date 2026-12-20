@@ -20,6 +20,44 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class MemberRepositorySQLite(private val storage: Storage<Database>) : AuditedMembers, CommittedMemberRankChanges {
+    @Synchronized
+    internal fun migrateRank(
+        source: net.lumalyte.lg.domain.entities.Rank,
+        target: net.lumalyte.lg.domain.entities.Rank,
+        expected: Set<Member>,
+    ): Boolean {
+        if (source.guildId != target.guildId || source.id == target.id ||
+            source.priority <= 0 || target.priority <= 0 || expected.isEmpty()) return false
+        val guildId = source.guildId.toString()
+        val oldId = source.id.toString()
+        val newId = target.id.toString()
+        if (expected.any { it.guildId != source.guildId || it.rankId != source.id }) return false
+        val committed = try {
+            val joined = rankChangeJoinedAtParameter
+            storage.connection.createTransaction { stmt ->
+                val moved = expected.all { member ->
+                    stmt.executeUpdateQuery(
+                        """UPDATE members SET rank_id = ?
+                           WHERE guild_id = ? AND rank_id = ? AND player_id = ? AND joined_at = $joined
+                           AND EXISTS (SELECT 1 FROM ranks WHERE id = ? AND guild_id = ? AND priority = ?)""",
+                        newId, guildId, oldId, member.playerId.toString(), persistedJoinedAt(member.joinedAt),
+                        newId, guildId, target.priority,
+                    ) == 1
+                }
+                moved && stmt.executeUpdateQuery(
+                    """DELETE FROM ranks WHERE id = ? AND guild_id = ? AND priority = ?
+                       AND NOT EXISTS (SELECT 1 FROM members WHERE rank_id = ?)""",
+                    oldId, guildId, source.priority, oldId,
+                ) == 1
+            }
+        } catch (error: SQLException) {
+            logger.warn("Rank migration failed for {}", source.id, error)
+            false
+        }
+        if (committed) expected.forEach { members[it.playerId to it.guildId] = it.copy(rankId = target.id) }
+        return committed
+    }
+
     private val logger = LoggerFactory.getLogger(MemberRepositorySQLite::class.java)
 
     private fun persistedJoinedAt(instant: Instant): Any =
