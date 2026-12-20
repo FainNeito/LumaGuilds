@@ -35,7 +35,8 @@ internal class GuildWebhookManagement(
 ) : Listener, AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val repository = GuildWebhookRouteRepositorySQL(cipher)
-    internal val inbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL(repository)
+    private val botAccess = GuildBotAccess.load(plugin.dataFolder)
+    internal val inbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL(repository, botAccess)
     @Volatile var provider: GuildInboxProvider? = null
     private val enrollment = GuildWebhookEnrollmentGate(ownerAllowed = { !closed.get() })
     private val prompt = GuildWebhookSetupPrompt(plugin, isBedrock, enrollment)
@@ -63,6 +64,8 @@ internal class GuildWebhookManagement(
         query(player, { connection ->
             val guild = candidates.filter { repository.isOwner(connection, it, owner) }.singleOrNull()
                 ?: return@query null
+            if (change && action == "twoway" && !botAccess.allows(guild, owner))
+                return@query Settings(guild, emptySet(), feedback = "The guild bot is currently in private testing.")
             if (change) {
                 val stamp = repository.findStamp(connection, guild, GuildWebhookStream.GUILD_CHAT)
                     ?.takeIf { it.scope.owner == owner }
@@ -128,8 +131,9 @@ internal class GuildWebhookManagement(
                     }
                 }) tell(player, "This client cannot open the private webhook form. No chat fallback is available.")
             } else {
-                showSettings(player, result.enabled)
-                if (GuildWebhookStream.GUILD_CHAT in result.enabled) {
+                val allowed = botAccess.allows(result.guild, player.uniqueId)
+                showSettings(player, result.enabled, allowed)
+                if (allowed && GuildWebhookStream.GUILD_CHAT in result.enabled) {
                     val actionName = if (result.channel == null) "twoway" else "oneway"
                     val command = "/g webhook guild " + actionName
                     tell(player, "Discord to guild chat: " + (result.channel ?: "Off") +
@@ -165,8 +169,7 @@ internal class GuildWebhookManagement(
         return true
     }
 
-    private fun showSettings(player: Player, enabled: Set<GuildWebhookStream>) {
-        tell(player, if (deliveryActive()) "Guild Discord webhooks" else "Guild Discord webhooks  |  Setup preview")
+    private fun showInvite(player: Player) {
         val invite = provider?.inviteUrl()
         if (invite == null) {
             tell(player, "Guild bot invite unavailable. One-way webhooks still work.")
@@ -175,6 +178,11 @@ internal class GuildWebhookManagement(
                 .append(Component.text("  [Copy Link]", cream).clickEvent(ClickEvent.copyToClipboard(invite))))
             tell(player, "Run /guild setup in Discord. Allow View Channel only in private guild chat. Keep Administrator off.")
         }
+    }
+
+    private fun showSettings(player: Player, enabled: Set<GuildWebhookStream>, allowed: Boolean) {
+        tell(player, if (deliveryActive()) "Guild Discord webhooks" else "Guild Discord webhooks  |  Setup preview")
+        if (allowed) showInvite(player)
         for ((stream, label) in LABELS) {
             val connected = stream in enabled
             val command = "/guild webhook " + alias(stream)

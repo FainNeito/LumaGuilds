@@ -1,11 +1,12 @@
 package net.lumalyte.lg.infrastructure.persistence.guilds
 
+import net.lumalyte.lg.infrastructure.services.GuildBotAccess
 import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 
 /** Discord server installations are independent of chat consent. Ownership changes revoke both. */
-internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepositorySQL) {
+internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepositorySQL, private val policy: GuildBotAccess) {
     data class Binding(val server: String, val guild: UUID, val owner: UUID, val revision: String, val sync: Boolean)
     data class Stats(val name: String, val level: Int, val xp: Long, val balance: Long)
     data class Rank(val id: String, val name: String)
@@ -24,19 +25,18 @@ internal class GuildCompanionSQL(private val routes: GuildWebhookRouteRepository
     fun installed(c: Connection, server: String): Binding? = c.rows(
         "SELECT guild_id, owner_id, revision, sync_roles FROM guild_discord_companion WHERE server_id=?", server,
     ) { Binding(server, UUID.fromString(it.getString(1)), UUID.fromString(it.getString(2)), it.getString(3), it.getInt(4) == 1) }
-        .singleOrNull()?.takeIf { routes.isOwner(c, it.guild, it.owner) }
+        .singleOrNull()?.takeIf { policy.allows(it.guild, it.owner) && routes.isOwner(c, it.guild, it.owner) }
 
     private fun membership(c: Connection, player: UUID) =
         c.rows("SELECT guild_id FROM members WHERE player_id=?", player) { UUID.fromString(it.getString(1)) }.singleOrNull()
 
-    fun owned(c: Connection, player: UUID) = membership(c, player)?.takeIf { routes.isOwner(c, it, player) }
+    fun owned(c: Connection, player: UUID) = membership(c, player)?.takeIf { policy.allows(it, player) && routes.isOwner(c, it, player) }
 
     fun access(c: Connection, server: String, player: UUID) =
         installed(c, server)?.takeIf { membership(c, player) == it.guild }
 
     fun bind(c: Connection, server: String, owner: UUID): Binding? {
-        val guild = membership(c, owner) ?: return null
-        if (!routes.isOwner(c, guild, owner)) return null
+        val guild = owned(c, owner) ?: return null
         if (c.rows("SELECT server_id FROM guild_discord_companion WHERE server_id=? OR guild_id=?", server, guild) {
                 it.getString(1)
             }.isNotEmpty()) return null

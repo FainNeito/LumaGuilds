@@ -183,10 +183,48 @@ class GuildWebhookRelayTest {
     }
 
     @Test
+    fun guildBotPilotUsesStableGuildOrOwnerIdsAndFailsClosed() {
+        for (value in listOf("", "all\ninvalid", "guild=Enthusiast", "owner=FainNeito", "owner=$owner\nbad")) {
+            assertFalse(GuildBotAccess.parse(value).allows(source, owner))
+        }
+        val policy = GuildBotAccess.parse("guild=$source\nowner=$allyOwner")
+        assertTrue(policy.allows(source, owner))
+        assertTrue(policy.allows(ally, allyOwner))
+        assertFalse(policy.allows(ally, owner))
+        assertTrue(GuildBotAccess.parse("all").allows(ally, owner))
+    }
+
+    @Test
+    fun pilotBlocksExistingAndNewBotAccessButPreservesOutboundWebhook() {
+        fixture { _, _, _ ->
+            val stream = GuildWebhookStream.GUILD_CHAT
+            save(source, owner, stream, sourceUrl)
+            connect().use { c ->
+                val allowed = GuildInboxSQL(routes, GuildBotAccess.parse("owner=$owner"))
+                val blocked = GuildInboxSQL(routes, GuildBotAccess.parse("guild=$ally"))
+                val server = "123456789012345678"
+                val channel = "123456789012345679"
+                val stamp = assertNotNull(routes.findStamp(c, source, stream))
+                assertNull(blocked.companionStore.owned(c, owner))
+                assertNull(blocked.companionStore.bind(c, server, owner))
+                assertFalse(blocked.enable(c, stamp, channel))
+                val paired = assertNotNull(allowed.companionStore.bind(c, server, owner))
+                assertTrue(allowed.enable(c, stamp, channel))
+                assertNotNull(allowed.admit(c, channel, sender))
+                assertNull(blocked.admit(c, channel, sender))
+                assertNull(blocked.companionStore.access(c, server, sender))
+                assertNull(blocked.companionStore.installed(c, server))
+                assertFalse(blocked.companionStore.configure(c, paired, "roles"))
+                assertNotNull(routes.resolveStamp(c, stamp))
+            }
+        }
+    }
+
+    @Test
     fun companionScopesMembershipAndRevokesOnTransfer() {
         fixture { _, _, _ ->
             connect().use { c ->
-                val db = GuildInboxSQL(routes).companionStore
+                val db = GuildInboxSQL(routes, GuildBotAccess.parse("all")).companionStore
                 val server = "123456789012345678"
                 assertNull(db.bind(c, server, sender))
                 val binding = assertNotNull(db.bind(c, server, owner))
@@ -216,7 +254,7 @@ class GuildWebhookRelayTest {
     fun companionReadsProgressionVaultAndDeduplicatedHistory() {
         fixture { _, _, _ ->
             connect().use { c ->
-                val db = GuildInboxSQL(routes).companionStore
+                val db = GuildInboxSQL(routes, GuildBotAccess.parse("all")).companionStore
                 c.createStatement().use { sql ->
                     sql.execute("ALTER TABLE guilds ADD COLUMN level INT DEFAULT 1")
                     sql.execute("ALTER TABLE guilds ADD COLUMN name TEXT DEFAULT 'Example'")
@@ -248,7 +286,7 @@ class GuildWebhookRelayTest {
             val channel = "123456789012345678"
             save(source, owner, stream, sourceUrl)
             connect().use { c ->
-                val inbound = GuildInboxSQL(routes)
+                val inbound = GuildInboxSQL(routes, GuildBotAccess.parse("all"))
                 val stamp = assertNotNull(routes.findStamp(c, source, stream))
                 assertNull(inbound.admit(c, channel, sender))
                 assertTrue(inbound.enable(c, stamp, channel))
@@ -285,7 +323,7 @@ class GuildWebhookRelayTest {
             save(ally, allyOwner, stream, allyUrl)
             save(source, owner, GuildWebhookStream.ADMIN_CHAT, allyUrl)
             connect().use { c ->
-                val inbound = GuildInboxSQL(routes)
+                val inbound = GuildInboxSQL(routes, GuildBotAccess.parse("all"))
                 val stamp = assertNotNull(routes.findStamp(c, source, stream))
                 val admin = assertNotNull(routes.findStamp(c, source, GuildWebhookStream.ADMIN_CHAT))
                 assertTrue(!inbound.enable(c, admin, channel))
