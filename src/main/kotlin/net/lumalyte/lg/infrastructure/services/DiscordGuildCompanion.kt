@@ -38,6 +38,7 @@ internal class DiscordGuildCompanion(
     private val session: JDA,
     private val db: GuildCompanionSQL,
     private val connect: () -> Connection,
+    services: () -> CompanionServices,
 ) : ListenerAdapter(), AutoCloseable {
     private val queue = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
         { task -> Thread(task, "Guild companion commands").apply { isDaemon = true } })
@@ -57,7 +58,8 @@ internal class DiscordGuildCompanion(
         }
     }
 
-    private data class Panel(val text: String, val buttons: List<Button> = emptyList())
+    private val activity = CompanionActions(plugin, db, connect, services, ::linked, ::ready, channels)
+    internal data class Panel(val text: String, val buttons: List<Button> = emptyList())
 
     private fun ready() = !queue.isShutdown && session.status == JDA.Status.CONNECTED && DiscordSRV.isReady &&
         DiscordSRV.getPlugin().isEnabled && session.selfUser.id != DiscordSRV.getPlugin().jda.selfUser.id
@@ -70,7 +72,7 @@ internal class DiscordGuildCompanion(
         sync.start()
         GuildNotices.sink.set(sink)
         Bukkit.getScheduler().runTask(plugin, Runnable { if (!queue.isShutdown) koth.start() })
-        timer.scheduleWithFixedDelay({ enqueue(channels::reconcile) }, 10, 60, TimeUnit.SECONDS)
+        timer.scheduleWithFixedDelay({ enqueue(channels::reconcile); enqueue(activity::notifyDue) }, 10, 60, TimeUnit.SECONDS)
     }
 
     private fun commands() = listOf(
@@ -88,6 +90,20 @@ internal class DiscordGuildCompanion(
             SubcommandData("brand", "Owner • customize activity embeds")
                 .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00", true)
                 .addOption(OptionType.STRING, "name", "Title or omit for guild name"),
+            SubcommandData("applications", "Review pending Minecraft applications"),
+            SubcommandData("audit", "Review guild bot actions"),
+            SubcommandData("poll", "Create a yes or no poll")
+                .addOption(OptionType.STRING, "question", "Poll question (120 characters)", true)
+                .addOption(OptionType.INTEGER, "minutes", "Duration in minutes (1 to 10080)", true),
+            SubcommandData("polls", "Vote or view results"),
+            SubcommandData("event", "Schedule a guild event")
+                .addOption(OptionType.STRING, "title", "Event title (120 characters)", true)
+                .addOption(OptionType.STRING, "utc", "Start time in UTC, YYYY-MM-DD HH:mm", true),
+            SubcommandData("events", "View guild events and RSVP"),
+            *listOf("promote", "demote", "kick").map { action ->
+                SubcommandData(action, "Review and confirm a guild membership change")
+                    .addOption(OptionType.USER, "member", "Linked guild member", true)
+            }.toTypedArray(),
             SubcommandData("voice", "Access the guild voice room")
                 .addOption(OptionType.BOOLEAN, "enabled", "Owner only • create a room or revoke access"),
         ),
@@ -182,7 +198,8 @@ internal class DiscordGuildCompanion(
                 ?: Panel("Companion disconnected. Leave the bot installed until role cleanup finishes.")
         }
         if (binding == null) return Panel("The guild owner can connect this server with /guild setup. Membership is required.")
-        val result = if (action == "voice") Panel(channels.voice(binding, server, event.user.id))
+        val result = activity.render(event, binding, player, action, argument)
+            ?: if (action == "voice") Panel(channels.voice(binding, server, event.user.id))
             else view(binding, player, action, argument.toIntOrNull() ?: 0)
         if (!ready() || linked(event.user.id) != player || connect().use { db.access(it, server.id, player) } != binding)
             return Panel("Guild access changed. Try again.")
@@ -197,7 +214,7 @@ internal class DiscordGuildCompanion(
             "Sync creates cosmetic roles for linked members. Keep them below the bot and free of permissions. " +
             "Keep the bot installed during cleanup.\n" + sync.status(server.id) +
             channels.status(b) + "\n" + channels.failures[b.server].orEmpty() +
-            "\nUse /g webhook on SMP to set up chat separately.",
+            "\nUse /guild applications, /guild audit, /guild polls and /guild events. Minecraft ranks control access.\nUse /g webhook on SMP to set up chat separately.",
             listOf(Button.primary("lgc:roles:" + b.revision, if (b.sync) "Disable role sync" else "Enable role sync"),
                 Button.secondary("lgc:setup", "Refresh"), Button.secondary("lgc:info", "Guild info"),
                 Button.danger("lgc:confirm:" + b.revision, "Disconnect")))

@@ -221,6 +221,43 @@ class GuildWebhookRelayTest {
     }
 
     @Test
+    fun companionActivitiesUseOneResponsePerMemberAndRespectPairing() {
+        fixture { _, _, _ ->
+            connect().use { c ->
+                val db = GuildInboxSQL(routes, GuildBotAccess.parse("all")).companionStore
+                val server = "123456789012345678"
+                val b = assertNotNull(db.bind(c, server, owner))
+                val poll = db.createPost(c, b, owner, "poll", "Battle?", 100, 200)
+                assertFalse(db.respond(c, b, allyOwner, poll, true, 101))
+                assertTrue(db.respond(c, b, sender, poll, true, 101))
+                assertTrue(db.respond(c, b, sender, poll, false, 102))
+                assertFalse(db.respond(c, b, sender, poll, true, 200))
+                val result = db.posts(c, b, "poll", 0).single()
+                assertEquals(0, result.yes)
+                assertEquals(1, result.no)
+                val event = db.createPost(c, b, owner, "event", "Raid", 110, 220)
+                assertTrue(db.due(c, b, 199).isEmpty())
+                assertEquals(listOf(poll), db.due(c, b, 200).map { it.id })
+                assertTrue(db.claimPost(c, b, poll, 200))
+                assertFalse(db.claimPost(c, b, poll, 201))
+                assertFalse(db.claimPost(c, b, event, 201))
+                val ticket = db.beginAudit(c, b, owner, "kick", sender)
+                assertTrue(db.finishAudit(c, ticket, "done"))
+                assertFalse(db.finishAudit(c, ticket, "failed"))
+                assertEquals("done", db.audit(c, b, 0).single().result)
+                assertTrue(db.configure(c, b, "roles"))
+                val updated = assertNotNull(db.installed(c, server))
+                assertEquals(event, db.due(c, updated, 222).single().id)
+                assertFalse(db.respond(c, b, sender, event, true, 215))
+                assertTrue(db.configure(c, updated, "disconnect"))
+                val again = assertNotNull(db.bind(c, server, owner))
+                assertTrue(db.posts(c, again, "poll", 0).isEmpty())
+                assertFalse(db.respond(c, again, sender, event, true, 215))
+            }
+        }
+    }
+
+    @Test
     fun companionScopesMembershipAndRevokesOnTransfer() {
         fixture { _, _, _ ->
             connect().use { c ->

@@ -1711,6 +1711,7 @@ class LumaGuilds : JavaPlugin() {
                                 val inbox = net.lumalyte.lg.infrastructure.services.DiscordSrvGuildInbox(
                                     this, rose, management.inbox, { storage.connection.connection },
                                     get().get(), get().get(), runtime.ingress::isAvailable,
+                                    net.lumalyte.lg.infrastructure.services.CompanionServices(get().get(), get().get(), get().get()),
                                 )
                                 management.provider = inbox
                                 inbox.start()

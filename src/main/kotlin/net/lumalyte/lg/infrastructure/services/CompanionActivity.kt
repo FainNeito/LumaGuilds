@@ -10,7 +10,7 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 
 internal object CompanionActivity {
-    val topics = setOf("members", "bank", "progress", "koth", "invites", "applications", "dashboard")
+    val topics = setOf("members", "bank", "progress", "koth", "invites", "applications", "community", "dashboard")
     fun allowed(sameServer: Boolean, public: Boolean, canPost: Boolean, admin: Boolean) =
         sameServer && !public && canPost && !admin
 
