@@ -30,6 +30,7 @@ internal class CompanionChannels(
 
     private fun safe(b: Binding, channel: TextChannel): Boolean {
         val server = channel.guild
+        if (session.isUnavailable(server.idLong) || !ready()) return false
         val srv = DiscordSRV.getPlugin()
         return CompanionActivity.allowed(server.id == b.server,
             server.publicRole.hasPermission(channel, Permission.VIEW_CHANNEL),
@@ -116,8 +117,12 @@ internal class CompanionChannels(
         if (!manager.hasPermission(Permission.MANAGE_CHANNEL, Permission.MANAGE_ROLES) ||
             !server.selfMember.hasPermission(Permission.MANAGE_CHANNEL, Permission.MANAGE_ROLES, Permission.VOICE_CONNECT))
             return "You and the bot need Manage Channels and Manage Roles. The bot also needs Connect."
-        if (existing != null && server.getVoiceChannelById(existing) != null) return "Voice is already enabled."
+        if (existing != null) {
+            if (server.getVoiceChannelById(existing) != null) return "Voice is already enabled."
+            return "Disable voice first to clear the missing channel."
+        }
         val name = connect().use { db.stats(it, b.guild) }?.name ?: return "Guild unavailable."
+        if (!current(b) || linked(manager.id) != b.owner) return "Guild access changed."
         val room = server.createVoiceChannel(label(name) + " • Guild")
             .addPermissionOverride(server.publicRole, emptySet(), voicePermissions)
             .addPermissionOverride(server.selfMember, voicePermissions, emptySet()).complete()
@@ -137,6 +142,8 @@ internal class CompanionChannels(
             connect().use {
                 if (user !in db.voiceAccounts(it, room.id)) check(db.trackVoice(it, room.id, user))
             }
+            if (linked(user) != player || !current(b) || connect().use { db.access(it, server.id, player) } != b)
+                return "Guild access changed."
             room.createPermissionOverride(member).setAllow(voicePermissions).complete()
         }
         return "Join <#" + room.id + ">."
@@ -148,7 +155,7 @@ internal class CompanionChannels(
         val accounts = connect().use { db.voiceAccounts(it, id) }
         val grants = room?.permissionOverrides.orEmpty().filter { it.isMemberOverride }.associateBy { it.id }
         for (account in accounts) {
-            val player = linked(account)
+            val player = if (binding == null) null else linked(account)
             if (binding != null && player != null && connect().use { db.access(it, server.id, player) } == binding) continue
             val grant = grants[account]
             if (grant != null && grant.allowed == voicePermissions && grant.deniedRaw == 0L) grant.delete().complete()

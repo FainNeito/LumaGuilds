@@ -64,34 +64,7 @@ internal class DiscordGuildCompanion(
 
     fun start() {
         session.addEventListener(this)
-        val commands = commands()
-        register(commands)
-    }
-
-    private fun commands() = listOf(
-            CommandData("guild", "Enthusia guild companion").addSubcommands(
-                SubcommandData("setup", "Connect your guild and manage rank synchronization"),
-                SubcommandData("info", "View guild level, XP, balance and membership"),
-                SubcommandData("stats", "View guild statistics and KOTH wins"),
-                SubcommandData("roster", "View ranks and online status"),
-                SubcommandData("history", "Owner only • membership history"),
-                SubcommandData("leaderboard", "Top ten current members by net gold contributed"),
-                SubcommandData("alerts", "Owner • share an activity feed or dashboard in this private channel")
-                    .addOptions(OptionData(OptionType.STRING, "topic", "Choose a feed", true).apply {
-                        CompanionActivity.topics.forEach { addChoice(it, it) }
-                    }).addOption(OptionType.BOOLEAN, "enabled", "Post here or disable the feed", true),
-                SubcommandData("brand", "Owner • customize activity embeds")
-                    .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00", true)
-                    .addOption(OptionType.STRING, "name", "Title or omit for guild name"),
-                SubcommandData("voice", "Access the guild voice room")
-                    .addOption(OptionType.BOOLEAN, "enabled", "Owner only • create a room or revoke access"),
-            ),
-            CommandData("online", "View online guild members"),
-            CommandData("roster", "Browse the guild roster"),
-        )
-
-    private fun register(commands: List<CommandData>) {
-        commands.forEach { command ->
+        commands().forEach { command ->
             session.upsertCommand(command).queue({}, { plugin.logger.warning("Guild bot command registration failed.") })
         }
         sync.start()
@@ -99,6 +72,28 @@ internal class DiscordGuildCompanion(
         Bukkit.getScheduler().runTask(plugin, Runnable { if (!queue.isShutdown) koth.start() })
         timer.scheduleWithFixedDelay({ enqueue(channels::reconcile) }, 10, 60, TimeUnit.SECONDS)
     }
+
+    private fun commands() = listOf(
+        CommandData("guild", "Enthusia guild companion").addSubcommands(
+            SubcommandData("setup", "Connect your guild and manage rank synchronization"),
+            SubcommandData("info", "View guild level, XP, balance and membership"),
+            SubcommandData("stats", "View guild statistics and KOTH wins"),
+            SubcommandData("roster", "View ranks and online status"),
+            SubcommandData("history", "Owner only • membership history"),
+            SubcommandData("leaderboard", "Top ten current members by net gold contributed"),
+            SubcommandData("alerts", "Owner • share an activity feed or dashboard in this private channel")
+                .addOptions(OptionData(OptionType.STRING, "topic", "Choose a feed", true).apply {
+                    CompanionActivity.topics.forEach { addChoice(it, it) }
+                }).addOption(OptionType.BOOLEAN, "enabled", "Post here or disable the feed", true),
+            SubcommandData("brand", "Owner • customize activity embeds")
+                .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00", true)
+                .addOption(OptionType.STRING, "name", "Title or omit for guild name"),
+            SubcommandData("voice", "Access the guild voice room")
+                .addOption(OptionType.BOOLEAN, "enabled", "Owner only • create a room or revoke access"),
+        ),
+        CommandData("online", "View online guild members"),
+        CommandData("roster", "Browse the guild roster"),
+    )
 
     override fun onSlashCommand(event: SlashCommandEvent) {
         val action = when (event.name) {

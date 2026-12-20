@@ -10,6 +10,19 @@ class CompanionActivityTest {
         assertTrue(CompanionActivity.allowed(true, false, true, false))
     }
 
+    @Test fun onlyPublicStartsAndGuildWinnersAreAnnounced() {
+        val guild = java.util.UUID.randomUUID()
+        fun notice(phase: String, mode: String? = "GUILD", privateTest: Boolean = false) =
+            CompanionActivity.kothTarget(privateTest, phase, mode, guild, "@Winter")
+        assertNull(notice("STARTED", privateTest = true))
+        assertNull(notice("COMPLETED", privateTest = true))
+        assertNull(notice("COMPLETED", "SOLO"))
+        assertNull(notice("CANCELLED"))
+        assertNull(CompanionActivity.kothTarget(false, "COMPLETED", "GUILD", null, "Winter"))
+        assertEquals(guild, assertNotNull(notice("COMPLETED")).first)
+        assertEquals(null to "KOTH started at Winter.", notice("STARTED"))
+    }
+
     @Test fun brandAndColourAreStrict() {
         assertEquals(0xAA88FF, CompanionActivity.color("#AA88ff"))
         assertNull(CompanionActivity.color("FFFFFF00"))

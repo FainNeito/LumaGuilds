@@ -14,6 +14,16 @@ internal object CompanionActivity {
     fun allowed(sameServer: Boolean, public: Boolean, canPost: Boolean, admin: Boolean) =
         sameServer && !public && canPost && !admin
 
+    fun kothTarget(privateTest: Boolean, lifecycle: String, mode: String?, winner: UUID?, arena: String): Pair<UUID?, String>? {
+        if (privateTest) return null
+        val name = CompanionPolicy.label(arena)
+        return when {
+            lifecycle == "STARTED" -> null to "KOTH started at $name."
+            lifecycle == "COMPLETED" && mode == "GUILD" && winner != null -> winner to "Your guild won KOTH at $name!"
+            else -> null
+        }
+    }
+
     fun color(raw: String) = raw.removePrefix("#").takeIf { it.matches(Regex("[0-9a-fA-F]{6}")) }?.toInt(16)
 }
 
@@ -40,16 +50,10 @@ internal class CompanionKoth(private val plugin: Plugin) : Listener {
     private fun observe(event: Event) {
         fun Any.read(key: String) = javaClass.getMethod("get$key").invoke(this)
         val snapshot = event.read("Snapshot") ?: return
-        if (snapshot.read("PrivateTest") != false) return
-        val arena = CompanionPolicy.label(snapshot.read("ArenaId").toString())
-        when (event.read("Lifecycle").toString()) {
-            "STARTED" -> GuildNotices.send(null, "koth", "KOTH started at $arena.")
-            "COMPLETED" -> {
-                val winner = snapshot.read("Winner") ?: return
-                if (winner.read("Mode") == "GUILD")
-                    GuildNotices.send(winner.read("Id") as UUID, "koth", "Your guild won KOTH at $arena!")
-            }
-        }
+        val winner = snapshot.read("Winner")
+        val notice = CompanionActivity.kothTarget(snapshot.read("PrivateTest") != false, event.read("Lifecycle").toString(),
+            winner?.read("Mode") as? String, winner?.read("Id") as? UUID, snapshot.read("ArenaId").toString()) ?: return
+        GuildNotices.send(notice.first, "koth", notice.second)
     }
 
     fun close() = HandlerList.unregisterAll(this)
