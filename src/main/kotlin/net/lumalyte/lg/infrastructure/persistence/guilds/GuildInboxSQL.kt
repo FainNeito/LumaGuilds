@@ -7,6 +7,7 @@ import java.util.UUID
 
 /** A binding is consent to one channel for exactly one encrypted route revision. */
 internal class GuildInboxSQL(private val routes: GuildWebhookRouteRepositorySQL) {
+    val companionStore = GuildCompanionSQL(routes)
     private val audience = GuildWebhookAudienceSQL()
     data class Admission(val route: RouteStamp, val generation: String, val member: GuildWebhookAudienceSQL.Audience)
 

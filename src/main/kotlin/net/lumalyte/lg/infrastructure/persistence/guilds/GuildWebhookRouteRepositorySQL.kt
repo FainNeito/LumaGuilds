@@ -155,6 +155,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
 
         fun create(connection: Connection) {
             GuildInboxSQL.create(connection)
+            GuildCompanionSQL.create(connection)
             connection.createStatement().use { statement ->
                 statement.execute(
                     "CREATE TABLE IF NOT EXISTS " + TABLE + " (" +
@@ -167,6 +168,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
 
         fun clear(connection: Connection, guild: UUID) {
             GuildInboxSQL.clear(connection, guild)
+            GuildCompanionSQL.clear(connection, guild)
             connection.prepareStatement("DELETE FROM " + TABLE + " WHERE guild_id = ?").use { statement ->
                 statement.setString(1, guild.toString())
                 statement.executeUpdate()

@@ -51,6 +51,7 @@ internal class DiscordSrvGuildInbox(
     @Volatile private var channels = emptyMap<String, String>()
 
     @Volatile private var client: JDA? = null
+    private var companionBot: DiscordGuildCompanion? = null
     @Volatile private var invite: String? = null
 
     override fun inviteUrl(): String? = invite?.takeIf {
@@ -90,6 +91,9 @@ internal class DiscordSrvGuildInbox(
             })
             synchronized(this) {
                 if (worker.isShutdown) return@submit
+                val companion = DiscordGuildCompanion(plugin, session, inbox.companionStore, connection)
+                companion.start()
+                companionBot = companion
                 client = session
                 invite = url
                 candidate = null
@@ -147,7 +151,7 @@ internal class DiscordSrvGuildInbox(
         val hook = JSONObject(response.body())
         val channel = client?.getTextChannelById(hook.getString("channel_id")) ?: return null
         if (!safe(channel) || hook.getString("guild_id") != channel.guild.id) return null
-        val admin = channel.guild.retrieveMemberById(account).submit().get(4, TimeUnit.SECONDS)
+        val admin = channel.guild.retrieveMemberById(account, true).submit().get(4, TimeUnit.SECONDS)
         channel.id.takeIf { admin.hasPermission(channel, Permission.MANAGE_CHANNEL) &&
             srv.accountLinkManager.getUuid(account) == owner }
     }.getOrNull()
@@ -209,6 +213,8 @@ internal class DiscordSrvGuildInbox(
     override fun close() {
         worker.shutdownNow()
         channels = emptyMap()
+        companionBot?.close()
+        companionBot = null
         invite = null
         val session = client
         client = null

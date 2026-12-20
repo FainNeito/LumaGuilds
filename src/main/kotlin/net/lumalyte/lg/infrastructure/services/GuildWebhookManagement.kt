@@ -173,7 +173,7 @@ internal class GuildWebhookManagement(
         } else {
             player.sendMessage(Component.text("[Invite Bot]", gold).clickEvent(ClickEvent.openUrl(invite))
                 .append(Component.text("  [Copy Link]", cream).clickEvent(ClickEvent.copyToClipboard(invite))))
-            tell(player, "Allow View Channel only in your private guild chat channel. Keep Administrator off.")
+            tell(player, "Run /guild setup in Discord. Allow View Channel only in private guild chat. Keep Administrator off.")
         }
         for ((stream, label) in LABELS) {
             val connected = stream in enabled
