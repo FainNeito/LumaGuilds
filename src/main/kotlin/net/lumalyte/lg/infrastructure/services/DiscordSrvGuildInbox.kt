@@ -138,10 +138,14 @@ internal class DiscordSrvGuildInbox(
         return DiscordSRV.isReady && srv.isEnabled && session.status == JDA.Status.CONNECTED &&
             session === channel.jda && session.getTextChannelById(channel.id) === channel &&
             session.selfUser.id != srv.jda.selfUser.id &&
-            !channel.guild.selfMember.hasPermission(Permission.ADMINISTRATOR) &&
             srv.consoleChannel?.id != channel.id &&
             srv.getDestinationGameChannelNameForTextChannel(channel) == null &&
-            channel.guild.selfMember.hasPermission(channel, Permission.VIEW_CHANNEL)
+            GuildBot.canReceive(
+                view = channel.guild.selfMember.hasPermission(channel, Permission.VIEW_CHANNEL),
+                public = channel.guild.publicRole.hasPermission(channel, Permission.VIEW_CHANNEL),
+                admin = channel.guild.selfMember.hasPermission(Permission.ADMINISTRATOR),
+                unavailable = session.isUnavailable(channel.guild.idLong),
+            )
     }
 
     // Resolve only the existing validated Discord endpoint. Never accept a user-supplied channel ID.
@@ -170,7 +174,7 @@ internal class DiscordSrvGuildInbox(
         val now = System.currentTimeMillis()
         if (now - message.timeCreated.toInstant().toEpochMilli() !in -2000L..10000L) return
         val text = filter.accept(message.id, author.id, author.isBot || author.isSystem,
-            message.isWebhookMessage, message.contentRaw, now) ?: return
+            message.isWebhookMessage, message.contentRaw, now, hasAttachments = message.attachments.isNotEmpty()) ?: return
         val account = author.id
         submit { relay(channel, generation, account, text, now) }
     }
