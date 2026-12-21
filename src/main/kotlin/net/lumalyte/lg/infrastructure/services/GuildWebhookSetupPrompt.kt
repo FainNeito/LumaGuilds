@@ -35,7 +35,7 @@ internal class GuildWebhookSetupPrompt(
             GuildWebhookStream.MODERATOR_CHAT, GuildWebhookStream.ADMIN_CHAT ->
                 "Use a restricted Discord channel. Anyone who can read it can see these messages."
             GuildWebhookStream.ALLY_CHAT ->
-                "Ally messages are shared only when all guilds in the audience opt in."
+                "Your guild's ally messages go to your webhook and to opted-in allies."
             else -> "Messages in this stream will be copied to the selected Discord channel."
         }
         fun cancel() = gate.cancel(ticket, player.uniqueId)

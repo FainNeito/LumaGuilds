@@ -80,8 +80,16 @@ Pairing alone enables no channel posts, voice grants or new permissions.
 | `/guild stats` | Level, XP, vault balance, counts and public guild KOTH wins when available. |
 | `/guild leaderboard` | Top ten current members by positive net gold from bank history, after withdrawals and fees. |
 | `/guild alerts topic:dashboard enabled:true` | Post a dashboard here and edit it about once a minute. |
-| `/guild brand color:#FF9900 name:Enthusiast` | Customize the title and color of activity embeds. Omit the name to use the guild name. |
+| `/guild brand color:#FF9900 name:Enthusiast` | Change the title and accent. Omitted values are preserved. Use name:reset for the guild name. |
 | `/guild voice enabled:true` | Create a private voice room. Members request access with `/guild voice`. |
+
+### Image branding
+
+The paired owner can set a thumbnail and a wide image for dashboard and activity embeds.
+Use `/guild brand logo:https://cdn.example.org/logo.png banner:https://cdn.example.org/banner.jpg`
+with your own direct public HTTPS links (PNG, JPEG, WebP or GIF, up to 120 characters each,
+without query strings). Use `logo:reset` or `banner:reset` to clear one. Discord loads the images.
+The bot account avatar, profile banner and webhook chat identity stay unchanged.
 
 ### Activity feeds
 
@@ -91,7 +99,11 @@ Review role permissions before enabling. Deny View Channel for everyone by
 default and grant the bot View Channel, Send Messages and Embed Links.
 Avoid DiscordSRV bridges, the console and duplicate activity webhooks.
 
-- members covers joins, departures, removals, rank changes and renames.
+- members covers guild joins, departures, removals, rank changes and renames.
+- presence covers visible SMP logins and logouts. Run `/guild alerts topic:presence enabled:true`
+  in the private destination. This feed starts disabled. Wait five seconds for join visibility
+  to settle. Hidden joins, hidden quits and sessions shorter than the delay are suppressed.
+  Test a normal session and a vanished session with a second account before wider rollout.
 - bank reports deposited and withdrawn gold without transaction descriptions.
 - progress reports levels, unlocked perks and prestige.
 - koth announces public starts and the paired guild's wins.

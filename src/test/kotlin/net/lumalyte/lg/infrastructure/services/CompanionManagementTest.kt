@@ -17,6 +17,31 @@ class CompanionManagementTest {
     private val guild = UUID.randomUUID()
     private val ranks = (0..4).map { Rank(UUID.randomUUID(), guild, "Rank$it", it) }
 
+    @Test fun privateChatChecksBothRankAndGuildForEveryDelivery() {
+        val members = mockk<MemberService>()
+        val repository = mockk<RankRepository>()
+        val service = CompanionServices(members, repository, mockk())
+        val id = UUID.randomUUID()
+        val member = mockk<Member>()
+        every { member.rankId } returns ranks[1].id
+        every { members.getMember(id, guild) } returns member
+        var rank = ranks[1]
+        every { repository.getById(member.rankId) } answers { rank }
+        fun test(admin: Boolean, mod: Boolean) {
+            assertEquals(admin, service.canChat(guild, id, GuildWebhookStream.ADMIN_CHAT))
+            assertEquals(mod, service.canChat(guild, id, GuildWebhookStream.MODERATOR_CHAT))
+        }
+        test(false, false)
+        rank = rank.copy(permissions = setOf(RankPermission.MODERATE_CHAT))
+        test(false, true)
+        rank = rank.copy(permissions = setOf(RankPermission.GUILD_ADMIN_CHAT))
+        test(true, false)
+        rank = rank.copy(priority = 0)
+        test(true, true)
+        rank = rank.copy(guildId = UUID.randomUUID())
+        test(false, false)
+    }
+
     @Test fun rankChangesRespectOwnerAndHierarchy() {
         val officer = ranks[1].copy(permissions = setOf(RankPermission.MANAGE_MEMBERS))
         assertFalse(CompanionManagement.permits(ranks[1], RankPermission.MANAGE_MEMBERS))

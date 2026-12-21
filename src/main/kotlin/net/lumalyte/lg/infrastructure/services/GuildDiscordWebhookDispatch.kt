@@ -78,10 +78,11 @@ internal class GuildDiscordWebhookDispatch(
         if (sourceGuild !in audience) return 0
         if (stream != GuildWebhookStream.ALLY_CHAT && audience.size != 1) return 0
 
-        val snapshot = audience.associate { guild ->
+        val snapshot = audience.mapNotNull { guild ->
             val key = Key(guild, stream)
-            key to (routes[key] ?: return 0)
-        }
+            routes[key]?.let { key to it }
+        }.toMap()
+        if (Key(sourceGuild, stream) !in snapshot) return 0
         return snapshot.count { (_, route) ->
             enqueue(route.destination, text) {
                 snapshot.all { (memberKey, memberRoute) -> routes[memberKey] === memberRoute } &&

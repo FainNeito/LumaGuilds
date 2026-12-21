@@ -6,6 +6,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.TextColor
 import net.lumalyte.lg.api.events.GuildDisbandedEvent
 import net.lumalyte.lg.api.events.GuildOwnershipTransferEvent
+import net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL
 import net.lumalyte.lg.infrastructure.persistence.guilds.GuildWebhookRouteRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import org.bukkit.Bukkit
@@ -36,7 +37,7 @@ internal class GuildWebhookManagement(
     private val closed = AtomicBoolean(false)
     private val repository = GuildWebhookRouteRepositorySQL(cipher)
     private val botAccess = GuildBotAccess.load(plugin.dataFolder)
-    internal val inbox = net.lumalyte.lg.infrastructure.persistence.guilds.GuildInboxSQL(repository, botAccess)
+    internal val inbox = GuildInboxSQL(repository, botAccess)
     @Volatile var provider: GuildInboxProvider? = null
     private val enrollment = GuildWebhookEnrollmentGate(ownerAllowed = { !closed.get() })
     private val prompt = GuildWebhookSetupPrompt(plugin, isBedrock, enrollment)
@@ -47,14 +48,14 @@ internal class GuildWebhookManagement(
         val guild: UUID,
         val enabled: Set<GuildWebhookStream>,
         val ticket: GuildWebhookEnrollmentGate.Ticket? = null,
-        val channel: String? = null,
+        val channels: Map<GuildWebhookStream, String> = emptyMap(),
         val feedback: String? = null,
     )
 
     fun open(player: Player, guildCandidates: List<UUID>, streamArgument: String?, action: String?) {
         if (closed.get()) return
         val stream = streamArgument?.let { requested -> GuildWebhookStream.entries.find { alias(it) == requested.lowercase(Locale.ROOT) } }
-        val change = stream == GuildWebhookStream.GUILD_CHAT && action in setOf("twoway", "oneway")
+        val change = GuildInboxSQL.supports(stream) && action in setOf("twoway", "oneway")
         if (!change && ((streamArgument != null && stream == null) || (action != null && action !in setOf("connect", "disconnect")))) {
             tell(player, "Use /guild webhook to choose a stream. Enter a webhook URL only in the private form.")
             return
@@ -67,19 +68,19 @@ internal class GuildWebhookManagement(
             if (change && action == "twoway" && !botAccess.allows(guild, owner))
                 return@query Settings(guild, emptySet(), feedback = "The guild bot is currently in private testing.")
             if (change) {
-                val stamp = repository.findStamp(connection, guild, GuildWebhookStream.GUILD_CHAT)
+                val stamp = repository.findStamp(connection, guild, requireNotNull(stream))
                     ?.takeIf { it.scope.owner == owner }
-                    ?: return@query Settings(guild, emptySet(), feedback = "Connect a guild chat webhook first.")
+                    ?: return@query Settings(guild, emptySet(), feedback = "Connect a webhook for this stream first.")
                 val bridge = provider
                 val feedback = if (action == "oneway") {
                     inbox.disable(connection, stamp)
-                    "Discord to guild chat is off. Outgoing messages are unchanged."
+                    "Discord replies are off for this stream. Outgoing messages are unchanged."
                 } else {
                     val route = repository.resolveStamp(connection, stamp)
                     val channel = if (bridge != null && route != null && deliveryActive())
                         bridge.verify(owner, route.destination) else null
                     if (channel != null && inbox.enable(connection, stamp, channel))
-                        "Two-way guild chat enabled in Discord channel " + channel + "."
+                        "Two-way ${alias(stream)} chat enabled in Discord channel " + channel + "."
                     else "Check /link, Manage Channels, bot access and the guild webhook. Use a dedicated channel."
                 }
                 bridge?.refresh(connection)
@@ -95,15 +96,17 @@ internal class GuildWebhookManagement(
                 if (action == "disconnect") {
                     enrollment.invalidateScope(scope)
                     repository.remove(connection, scope)
-                    if (stream == GuildWebhookStream.GUILD_CHAT) provider?.refresh(connection)
+                    if (GuildInboxSQL.supports(stream)) provider?.refresh(connection)
                     if (stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(guild)
                 }
             }
             val enabled = GuildWebhookStream.entries.filter { candidate ->
                 repository.find(connection, GuildWebhookCredentialCipher.Scope(guild, owner, candidate)) != null
             }.toSet()
-            val stamp = repository.findStamp(connection, guild, GuildWebhookStream.GUILD_CHAT)
-            Settings(guild, enabled, channel = stamp?.let { inbox.status(connection, it) })
+            val channels = enabled.filter { GuildInboxSQL.supports(it) }.mapNotNull { kind ->
+                repository.findStamp(connection, guild, kind)?.let { inbox.status(connection, it) }?.let { kind to it }
+            }.toMap()
+            Settings(guild, enabled, channels = channels)
         }) { result ->
             if (result == null) {
                 tell(player, "Webhook settings require one guild that you currently own.")
@@ -115,7 +118,7 @@ internal class GuildWebhookManagement(
                     query(player, { connection ->
                         enrollment.submit(ticket, owner, raw) { requested, destination ->
                             repository.save(connection, storage.dialect, requested, destination).also { saved ->
-                                if (saved && requested.stream == GuildWebhookStream.GUILD_CHAT) provider?.refresh(connection)
+                                if (saved && GuildInboxSQL.supports(requested.stream)) provider?.refresh(connection)
                                 if (saved && requested.stream == GuildWebhookStream.ACTIVITY) activityRouteChanged(requested.guild)
                             }
                         }
@@ -133,11 +136,12 @@ internal class GuildWebhookManagement(
             } else {
                 val allowed = botAccess.allows(result.guild, player.uniqueId)
                 showSettings(player, result.enabled, allowed)
-                if (allowed && GuildWebhookStream.GUILD_CHAT in result.enabled) {
-                    val actionName = if (result.channel == null) "twoway" else "oneway"
-                    val command = "/g webhook guild " + actionName
-                    tell(player, "Discord to guild chat: " + (result.channel ?: "Off") +
-                        ". Two-way relays linked guild members' messages from the webhook channel.")
+                if (allowed) for (kind in result.enabled.filter { GuildInboxSQL.supports(it) }) {
+                    val channel = result.channels[kind]
+                    val actionName = if (channel == null) "twoway" else "oneway"
+                    val command = "/g webhook ${alias(kind)} $actionName"
+                    tell(player, "Discord to ${alias(kind)} chat: " + (channel ?: "Off") +
+                        ". Restrict Discord access to eligible ranks.")
                     player.sendMessage(Component.text(command, gold).clickEvent(ClickEvent.suggestCommand(command)))
                 }
             }

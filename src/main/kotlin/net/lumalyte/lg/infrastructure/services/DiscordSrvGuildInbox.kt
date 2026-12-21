@@ -179,6 +179,15 @@ internal class DiscordSrvGuildInbox(
         submit { relay(channel, generation, account, text, now) }
     }
 
+    private fun eligible(id: UUID, guild: UUID, stream: GuildWebhookStream): Boolean {
+        if (!members.isPlayerInGuild(id, guild)) return false
+        return when (stream) {
+            GuildWebhookStream.GUILD_CHAT -> true
+            GuildWebhookStream.ADMIN_CHAT, GuildWebhookStream.MODERATOR_CHAT -> services.canChat(guild, id, stream)
+            else -> false
+        }
+    }
+
     private fun relay(channel: TextChannel, generation: String, account: String, text: String, received: Long) {
         val links = DiscordSRV.getPlugin().accountLinkManager
         val sender = links.getUuid(account) ?: return
@@ -188,31 +197,45 @@ internal class DiscordSrvGuildInbox(
         val admitted = connection().use { inbox.admit(it, channel.id, sender) } ?: return
         if (admitted.generation != generation) return
         val guild = admitted.member.source
+        val stream = admitted.route.scope.stream
+        val (id, label) = when (stream) {
+            GuildWebhookStream.GUILD_CHAT -> ChatChannelIds.GUILD to "Guild"
+            GuildWebhookStream.MODERATOR_CHAT -> ChatChannelIds.MODCHAT to "Guild Mod"
+            GuildWebhookStream.ADMIN_CHAT -> ChatChannelIds.ADMINCHAT to "Guild Admin"
+            else -> return
+        }
         val approved = Bukkit.getScheduler().callSyncMethod(plugin, Callable {
-            if (!current() || !active() || !members.isPlayerInGuild(sender, guild)) return@Callable null
+            if (!current() || !active() || !eligible(sender, guild, stream)) return@Callable null
             val player = Bukkit.getOfflinePlayer(sender)
             val name = player.name ?: return@Callable null
             if (player.isBanned || player.player?.hasPermission("lumaguilds.guild.chat") == false) return@Callable null
-            val check = rose.staffService.allowDiscordPreflight(RosePlayer(player), ChatChannelIds.GUILD, text)
-            name to check
+            val staff = Bukkit.getPluginManager().getPlugin("EnthusiaStaff") ?: return@Callable null
+            if (!staff.isEnabled || RoseChatAPI.getInstance().getPlayerData(sender).isMuted) return@Callable null
+            val check = rose.staffService.allowDiscordPreflight(RosePlayer(player), id, text)
+            Triple(name, check, staff)
         }).get(2, TimeUnit.SECONDS) ?: return
         if (!approved.second.toCompletableFuture().get(4, TimeUnit.SECONDS)) return
+        if (!GuildSanctions.permits(approved.third, sender)) return
         if (!current() || links.getUuid(account) != sender || links.getDiscordId(sender) != account ||
             connection().use { inbox.admit(it, channel.id, sender) } != admitted
         ) return
         Bukkit.getScheduler().runTask(plugin, Runnable {
-            if (!current() || !active() || !members.isPlayerInGuild(sender, guild)) return@Runnable
+            if (!current() || !active() || !eligible(sender, guild, stream)) return@Runnable
             val api = RoseChatAPI.getInstance()
-            if (api.getPlayerData(sender).isMuted) return@Runnable
-            val line = Component.text("[Guild] ", TextColor.color(0xFFCF1F))
+            val player = Bukkit.getOfflinePlayer(sender)
+            if (!approved.third.isEnabled || player.isBanned || api.getPlayerData(sender).isMuted ||
+                player.player?.hasPermission("lumaguilds.guild.chat") == false) return@Runnable
+            val line = Component.text("[$label] ", TextColor.color(0xFFCF1F))
                 .append(Component.text("[Discord] ", TextColor.color(0x98AAFF)))
                 .append(Component.text(approved.first + ": " + text, TextColor.color(0xFFF6E0)))
             // Literal, recipient-only delivery. Never publish to a public channel or the outbound echo.
             for (member in members.getGuildMembers(guild)) {
                 val target = Bukkit.getPlayer(member.playerId) ?: continue
-                if (!settings.getVisibilitySettings(target.uniqueId).guildChatVisible) continue
+                if (!eligible(target.uniqueId, guild, stream)) continue
+                if (stream == GuildWebhookStream.GUILD_CHAT &&
+                    !settings.getVisibilitySettings(target.uniqueId).guildChatVisible) continue
                 val data = api.getPlayerData(target.uniqueId)
-                if (!data.isChannelHidden(ChatChannelIds.GUILD) && sender !in data.ignoringPlayers) target.sendMessage(line)
+                if (!data.isChannelHidden(id) && sender !in data.ignoringPlayers) target.sendMessage(line)
             }
         })
     }

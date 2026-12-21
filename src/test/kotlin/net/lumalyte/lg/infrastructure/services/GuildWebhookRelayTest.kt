@@ -39,11 +39,15 @@ class GuildWebhookRelayTest {
     private fun connect() = DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("webhook.sqlite"))
 
     @Test
-    fun allyAcceptanceNeedsBothIndependentRoutesAndCannotBeReplayed() {
+    fun allyAcceptanceSnapshotsOnlyOptedInDestinationsAndCannotBeReplayed() {
         fixture { relay, calls, pool ->
             val stream = GuildWebhookStream.ALLY_CHAT
             save(source, owner, stream, sourceUrl)
-            assertNull(prepare(relay, stream))
+            val own = assertNotNull(prepare(relay, stream))
+            assertEquals(1, relay.accepted(own, message, sender, "local only"))
+            pool.submit {}.get(5, TimeUnit.SECONDS)
+            assertEquals(1, calls.size)
+            calls.clear()
             save(ally, allyOwner, stream, allyUrl)
             val pending = assertNotNull(prepare(relay, stream))
             assertEquals(0, relay.accepted(pending, UUID.randomUUID(), sender, "wrong"))
@@ -374,7 +378,7 @@ class GuildWebhookRelayTest {
     }
 
     @Test
-    fun aChannelCannotServeTwoGuildsOrAnAdminStream() {
+    fun privateStreamsRequireDistinctChannelsAndCurrentRanks() {
         fixture { _, _, _ ->
             val stream = GuildWebhookStream.GUILD_CHAT
             val channel = "123456789012345678"
@@ -385,9 +389,28 @@ class GuildWebhookRelayTest {
                 val inbound = GuildInboxSQL(routes, GuildBotAccess.parse("all"))
                 val stamp = assertNotNull(routes.findStamp(c, source, stream))
                 val admin = assertNotNull(routes.findStamp(c, source, GuildWebhookStream.ADMIN_CHAT))
-                assertTrue(!inbound.enable(c, admin, channel))
+                val mod = GuildWebhookStream.MODERATOR_CHAT
+                save(source, owner, mod, sourceUrl)
+                val moderatorRoute = assertNotNull(routes.findStamp(c, source, mod))
+                val privateAdmin = "323456789012345678"
+                val privateMod = "423456789012345678"
+                assertTrue(inbound.enable(c, admin, privateAdmin))
+                assertTrue(!inbound.enable(c, stamp, privateAdmin))
+                assertTrue(inbound.enable(c, moderatorRoute, privateMod))
+                assertNull(inbound.admit(c, privateAdmin, sender))
+                assertEquals(mod, assertNotNull(inbound.admit(c, privateMod, sender)).route.scope.stream)
+                exec("UPDATE ranks SET permissions = 'GUILD_ADMIN_CHAT' WHERE priority = 1")
+                assertNull(inbound.admit(c, privateMod, sender))
+                assertEquals(GuildWebhookStream.ADMIN_CHAT, assertNotNull(inbound.admit(c, privateAdmin, sender)).route.scope.stream)
                 assertTrue(inbound.enable(c, stamp, channel))
+                assertTrue(!inbound.enable(c, admin, channel))
                 assertTrue(!inbound.enable(c, assertNotNull(routes.findStamp(c, ally, stream)), channel))
+                save(source, owner, GuildWebhookStream.ADMIN_CHAT, allyUrl)
+                assertNull(inbound.admit(c, privateAdmin, sender))
+                assertEquals(privateMod, inbound.status(c, moderatorRoute))
+                inbound.disable(c, moderatorRoute)
+                assertNull(inbound.status(c, moderatorRoute))
+                assertNotNull(inbound.admit(c, channel, sender))
                 assertNull(inbound.admit(c, channel, allyOwner))
                 GuildWebhookRouteRepositorySQL.clear(c, source)
                 assertNull(inbound.admit(c, channel, sender))

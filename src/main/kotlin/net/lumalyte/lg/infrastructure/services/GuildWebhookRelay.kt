@@ -41,7 +41,9 @@ internal class GuildWebhookRelay(
     ): Pending? = read { connection ->
         val audience = audiences.capture(connection, sender, stream) ?: return@read null
         if (audience.source != expectedSource || audience.guilds != expectedGuilds) return@read null
-        val initial = audience.guilds.map { guild -> routes.findLinked(connection, guild, stream) ?: return@read null }
+        // Only the source can authorize export. Unconfigured allies are not destinations.
+        val origin = routes.findLinked(connection, audience.source, stream) ?: return@read null
+        val initial = listOf(origin) + audience.alliances.keys.mapNotNull { routes.findLinked(connection, it, stream) }
         if (audiences.capture(connection, sender, stream) != audience ||
             initial.any { !routes.isCurrent(connection, it) }
         ) return@read null
