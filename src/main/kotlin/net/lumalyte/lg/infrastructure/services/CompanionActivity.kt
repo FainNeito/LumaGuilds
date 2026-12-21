@@ -10,7 +10,7 @@ import org.bukkit.plugin.Plugin
 import java.util.UUID
 
 internal object CompanionActivity {
-    val topics = setOf("members", "bank", "progress", "koth", "invites", "applications", "community", "dashboard")
+    val topics = setOf("members", "presence", "bank", "progress", "koth", "invites", "applications", "community", "dashboard")
     fun allowed(sameServer: Boolean, public: Boolean, canPost: Boolean, admin: Boolean) =
         sameServer && !public && canPost && !admin
 
@@ -22,6 +22,20 @@ internal object CompanionActivity {
             lifecycle == "COMPLETED" && mode == "GUILD" && winner != null -> winner to "Your guild won KOTH at $name!"
             else -> null
         }
+    }
+
+    fun announce(visible: Boolean, hidden: Boolean, sameSession: Boolean) = visible && !hidden && sameSession
+
+    // Discord fetches the image. Never GET a guild-supplied URL on the server.
+    fun image(value: String): Boolean {
+        if (value.length > 120) return false
+        val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return uri.scheme == "https" && uri.rawAuthority == uri.host && '.' in host &&
+            host.last().isLetter() && !host.endsWith(".local") && !host.endsWith(".localhost") &&
+            uri.rawQuery == null && uri.rawFragment == null &&
+            !uri.path.contains("/webhooks/", ignoreCase = true) &&
+            uri.rawPath.matches(Regex("/[a-zA-Z0-9_./~-]+[.](png|jpg|jpeg|webp|gif)", RegexOption.IGNORE_CASE))
     }
 
     fun color(raw: String) = raw.removePrefix("#").takeIf { it.matches(Regex("[0-9a-fA-F]{6}")) }?.toInt(16)

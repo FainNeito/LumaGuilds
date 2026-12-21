@@ -121,7 +121,7 @@ class GuildDiscordWebhookDispatchTest {
     }
 
     @Test
-    fun allAllyDestinationsAreRequiredAndChangingOneInvalidatesAllQueuedCopies() {
+    fun unconfiguredAlliesDoNotBlockTheSourceAndChangesInvalidateCapturedRoutes() {
         val pool = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
         val hold = CountDownLatch(1)
         pool.execute { hold.await(3, TimeUnit.SECONDS) }
@@ -134,8 +134,9 @@ class GuildDiscordWebhookDispatchTest {
             fun chat(): Int = bridge.publishAcceptedChat(GuildWebhookStream.ALLY_CHAT, guild, audience, "message") { source, captured ->
                 source == guild && captured == setOf(guild, otherGuild)
             }
-            bridge.configure(guild, GuildWebhookStream.ALLY_CHAT, route)
             assertEquals(0, chat())
+            bridge.configure(guild, GuildWebhookStream.ALLY_CHAT, route)
+            assertEquals(1, chat())
             bridge.configure(otherGuild, GuildWebhookStream.ALLY_CHAT, otherRoute)
             assertEquals(2, chat())
             bridge.configure(otherGuild, GuildWebhookStream.ALLY_CHAT, null)
@@ -144,7 +145,8 @@ class GuildDiscordWebhookDispatchTest {
             audience.clear()
             hold.countDown()
             pool.submit {}.get(3, TimeUnit.SECONDS)
-            assertEquals(2, posted.size)
+            assertEquals(3, posted.size)
+            assertEquals(2, posted.count { it == route })
             assertEquals(setOf(route, otherRoute), posted.toSet())
         }
     }

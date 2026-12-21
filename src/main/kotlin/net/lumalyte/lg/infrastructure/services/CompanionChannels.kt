@@ -42,10 +42,19 @@ internal class CompanionChannels(
     fun configure(b: Binding, event: SlashCommandEvent, manager: Member): String {
         if (!current(b) || linked(manager.id) != b.owner) return "Reopen /guild setup."
         if (event.subcommandName == "brand") {
-            val color = CompanionActivity.color(event.getOption("color")!!.asString)
-                ?: return "Enter a six-digit hex color like #FFAA00."
-            val title = event.getOption("name")?.asString?.let(::label).orEmpty()
+            val images = listOf("logo", "banner").mapNotNull { key ->
+                event.getOption(key)?.asString?.trim()?.let { key to it }
+            }
+            if (images.any { (_, url) -> url != "reset" && !CompanionActivity.image(url) })
+                return "Use a direct HTTPS PNG, JPG, GIF or WebP link up to 120 characters without a query, or reset."
+            val old = settings(b)["brand"].orEmpty()
+            val color = event.getOption("color")?.let {
+                CompanionActivity.color(it.asString) ?: return "Enter a six-digit hex color like #FFAA00."
+            } ?: old.substringBefore(':').toIntOrNull() ?: 0xFF9900
+            val title = event.getOption("name")?.asString?.let { if (it == "reset") "" else label(it) }
+                ?: old.substringAfter(':', "")
             save(b, "brand", "$color:$title")
+            for ((key, url) in images) save(b, key, url.takeUnless { it == "reset" })
             return "Brand saved. The dashboard refreshes within a minute."
         }
         val enable = event.getOption("enabled")!!.asBoolean
@@ -73,16 +82,16 @@ internal class CompanionChannels(
             "\n/guild brand • Customize embeds   |   /guild voice • " + if ("voice" in prefs) "On" else "Off"
     }
 
-    fun send(guild: UUID?, topic: String, text: String) {
+    fun send(guild: UUID?, topic: String, text: String, visible: () -> Boolean = { true }) {
         if (!ready() || topic !in CompanionActivity.topics || (guild == null && topic !in setOf("koth", "dashboard"))) return
         for (b in connect().use { db.subscribed(it, topic) }) {
             if (guild != null && guild != b.guild) continue
-            runCatching { post(b, topic, text) }.onFailure { failures[b.server] = "Check $topic channel permissions." }
+            runCatching { post(b, topic, text, visible) }.onFailure { failures[b.server] = "Check $topic channel permissions." }
         }
     }
 
     val failures = mutableMapOf<String, String>()
-    private fun post(b: Binding, topic: String, text: String) {
+    private fun post(b: Binding, topic: String, text: String, visible: () -> Boolean) {
         val prefs = settings(b)
         val route = prefs[topic] ?: return
         val channel = session.getGuildById(b.server)?.getTextChannelById(route.substringBefore(':')) ?: error("channel")
@@ -91,8 +100,13 @@ internal class CompanionChannels(
         val title = brand.substringAfter(':', "").ifBlank { label(name) }
         val embed = EmbedBuilder().setTitle(title + " • " + topic.replaceFirstChar { it.uppercaseChar() })
             .setColor(brand.substringBefore(':').toIntOrNull() ?: 0xFF9900)
+            .apply {
+                prefs["logo"]?.takeIf(CompanionActivity::image)?.let { setThumbnail(it) }
+                prefs["banner"]?.takeIf(CompanionActivity::image)?.let { setImage(it) }
+            }
             .setDescription(if (topic == "dashboard") summary(b) else text.take(1000)).build()
         if (!current(b) || settings(b)[topic] != route) return
+        if (!visible()) return
         check(safe(b, channel))
         if (topic == "dashboard" && ':' in route) {
             channel.editMessageEmbedsById(route.substringAfter(':'), embed).complete()

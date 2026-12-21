@@ -44,6 +44,19 @@ internal class CompanionServices(
     private val ranks: RankRepository,
     private val recruitment: GuildRecruitmentService,
 ) {
+    fun guilds(id: UUID) = members.getPlayerGuilds(id).toSet()
+
+    fun canChat(guild: UUID, id: UUID, stream: GuildWebhookStream): Boolean {
+        val rank = members.getMember(id, guild)?.let { ranks.getById(it.rankId) } ?: return false
+        if (rank.guildId != guild) return false
+        return when (stream) {
+            GuildWebhookStream.ADMIN_CHAT -> rank.priority == 0 || RankPermission.GUILD_ADMIN_CHAT in rank.permissions
+            GuildWebhookStream.MODERATOR_CHAT -> rank.priority == 0 ||
+                RankPermission.MODERATE_CHAT in rank.permissions || RankPermission.MANAGE_MEMBERS in rank.permissions
+            else -> false
+        }
+    }
+
     private fun rank(b: Binding, id: UUID) = members.getMember(id, b.guild)?.let { ranks.getById(it.rankId) }
         ?.takeIf { it.guildId == b.guild && (it.priority == 0) == (id == b.owner) }
 

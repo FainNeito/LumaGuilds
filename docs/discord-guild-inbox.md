@@ -2,7 +2,10 @@
 
 ## Scope and setup
 
-Only ordinary guild chat accepts replies. Existing channels remain outbound only.
+Guild, mod and admin chat each require separate opt-in for replies. Ally chat stays outbound only.
+The sending guild must opt into ally sharing. Its own webhook and each configured ally receive
+a copy. An ally without a webhook receives none and no longer blocks configured destinations.
+An alliance change or a captured route change invalidates queued copies.
 Keep DiscordSRV private for account links. The separate bot runs within
 LumaGuilds, reusing the JDA library without sharing a session or listeners.
 Outgoing messages still use the encrypted webhook.
@@ -29,7 +32,13 @@ Outgoing messages still use the encrypted webhook.
    form. Keep the URL secret. Enable inbound with `/g webhook guild twoway`.
    Check the channel ID in `/g webhook`. Never move a connected webhook in
    Discord without first turning off inbound. Reconnect after moving.
-4. Each sender uses `/link` on SMP once. Post ordinary messages in that
+4. For officer channels create separate private Discord channels. Deny View Channel to
+   everyone except the bot and intended officers. Review custom role overrides separately.
+   Run `/g webhook mod connect` followed by `/g webhook mod twoway`. Repeat with `admin`.
+   Use `oneway` for the selected stream to disable replies. A channel cannot bind twice.
+   Both sender and recipient must be current guild members. Mod chat requires the owner,
+   MODERATE_CHAT or MANAGE_MEMBERS. Admin chat requires the owner or GUILD_ADMIN_CHAT.
+5. Each sender uses `/link` on SMP once. Post ordinary messages in that
    channel even while offline in Minecraft. Only online guild members with
    guild chat visible who have not ignored the sender receive the message.
    The prefix identifies Discord and the linked Minecraft name.
@@ -38,7 +47,10 @@ One line up to 256 UTF-16 units, one message per sender per 1.5 seconds.
 Messages with attachments are dropped, including captions. No edits, commands beginning with slash or !, bot messages, webhook
 echoes, chat replay or cross-guild broadcasts. Outages and slow checks drop
 messages. Discord handles server-side filtering. The inbound bridge checks
-guild and RoseChat mutes plus the Staff Discord preflight, then delivers
+guild, Bukkit and RoseChat restrictions plus Staff Discord preflight and current UUID
+sanctions (BAN, NETWORK_BAN, NETWORK_IDENTITY_BAN, MUTE and PUBLIC_MUTE). A failed
+or unavailable Staff lookup drops the message. The read-only adapter depends on Staff
+fa355ee4 storageValue and sanctionLookup signatures. Recheck on Staff upgrades. It delivers
 literal components. It does not simulate player chat or run public chat filters.
 
 ## Review and recovery

@@ -45,6 +45,9 @@ internal class DiscordGuildCompanion(
     private val sync = DiscordGuildRoles(session, db, connect, ::ready)
     private val koth = CompanionKoth(plugin)
     private val channels = CompanionChannels(session, db, connect, ::ready, ::linked, ::summary)
+    private val presence = CompanionPresence(plugin, services) { guild, text, visible ->
+        enqueue { channels.send(guild, "presence", text) { onServer(visible) } }
+    }
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "Guild dashboard").apply { isDaemon = true } }
     private val sink: (UUID?, String, String) -> Unit = { guild, topic, text ->
         enqueue { channels.send(guild, topic, text) }
@@ -71,7 +74,12 @@ internal class DiscordGuildCompanion(
         }
         sync.start()
         GuildNotices.sink.set(sink)
-        Bukkit.getScheduler().runTask(plugin, Runnable { if (!queue.isShutdown) koth.start() })
+        Bukkit.getScheduler().runTask(plugin, Runnable {
+            if (!queue.isShutdown) {
+                Bukkit.getPluginManager().registerEvents(presence, plugin)
+                koth.start()
+            }
+        })
         timer.scheduleWithFixedDelay({ enqueue(channels::reconcile); enqueue(activity::notifyDue) }, 10, 60, TimeUnit.SECONDS)
     }
 
@@ -88,8 +96,10 @@ internal class DiscordGuildCompanion(
                     CompanionActivity.topics.forEach { addChoice(it, it) }
                 }).addOption(OptionType.BOOLEAN, "enabled", "Post here or disable the feed", true),
             SubcommandData("brand", "Owner • customize activity embeds")
-                .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00", true)
-                .addOption(OptionType.STRING, "name", "Title or omit for guild name"),
+                .addOption(OptionType.STRING, "color", "Hex color, e.g. #FFAA00")
+                .addOption(OptionType.STRING, "name", "Title or reset for guild name")
+                .addOption(OptionType.STRING, "logo", "Direct HTTPS image URL, or reset to remove")
+                .addOption(OptionType.STRING, "banner", "Direct HTTPS image URL, or reset to remove"),
             SubcommandData("applications", "Review pending Minecraft applications"),
             SubcommandData("audit", "Review guild bot actions"),
             SubcommandData("poll", "Create a yes or no poll")
@@ -287,6 +297,7 @@ internal class DiscordGuildCompanion(
         GuildNotices.sink.compareAndSet(sink, null)
         timer.shutdownNow()
         queue.shutdownNow()
+        org.bukkit.event.HandlerList.unregisterAll(presence)
         koth.close()
         sync.close()
         session.removeEventListener(this)

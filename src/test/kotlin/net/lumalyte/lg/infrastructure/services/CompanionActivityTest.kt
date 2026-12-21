@@ -23,6 +23,29 @@ class CompanionActivityTest {
         assertEquals(null to "KOTH started at Winter.", notice("STARTED"))
     }
 
+    @Test fun presenceIsOptInAndFailsClosed() {
+        assertTrue("presence" in CompanionActivity.topics)
+        assertTrue(CompanionActivity.announce(true, false, true))
+        assertFalse(CompanionActivity.announce(false, false, true))
+        assertFalse(CompanionActivity.announce(true, true, true))
+        assertFalse(CompanionActivity.announce(true, false, false))
+    }
+
+    @Test fun mediaIsAnHttpsImageAndNeverAWebhookOrLocalFile() {
+        assertTrue(CompanionActivity.image("https://cdn.example.org/guild/banner.webp"))
+        for (bad in listOf("file:///logo.png", "http://example.org/l.png", "https://discord.com/api/webhooks/123/a.png",
+            "https://me@host.com/a.png", "https://localhost/a.png", "https://example.org/a.png?secret=x",
+            "https://example.org/" + "x".repeat(120) + ".png"))
+            assertFalse(CompanionActivity.image(bad))
+    }
+
+    @Test fun networkSanctionsAndLookupErrorsBlockAllChat() {
+        for (type in listOf("BAN", "MUTE", "PUBLIC_MUTE", "NETWORK_BAN", "NETWORK_IDENTITY_BAN"))
+            assertFalse(GuildSanctions.permits { setOf(type) })
+        assertFalse(GuildSanctions.permits { error("offline") })
+        assertTrue(GuildSanctions.permits { emptySet() })
+    }
+
     @Test fun brandAndColourAreStrict() {
         assertEquals(0xAA88FF, CompanionActivity.color("#AA88ff"))
         assertNull(CompanionActivity.color("FFFFFF00"))

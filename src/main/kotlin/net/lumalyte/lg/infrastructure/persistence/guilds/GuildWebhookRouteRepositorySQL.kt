@@ -118,7 +118,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.setString(5, scope.guild.toString())
             statement.setString(6, scope.owner.toString())
             (statement.executeUpdate() > 0).also { changed ->
-                if (changed && scope.stream == GuildWebhookStream.GUILD_CHAT) GuildInboxSQL.clear(connection, scope.guild)
+                if (changed) GuildInboxSQL.clear(connection, scope.guild, scope.stream)
             }
         }
     }
@@ -130,7 +130,7 @@ internal class GuildWebhookRouteRepositorySQL(private val cipher: GuildWebhookCr
             statement.setString(3, scope.owner.toString())
             statement.setString(4, scope.owner.toString())
             (statement.executeUpdate() == 1).also { changed ->
-                if (changed && scope.stream == GuildWebhookStream.GUILD_CHAT) GuildInboxSQL.clear(connection, scope.guild)
+                if (changed) GuildInboxSQL.clear(connection, scope.guild, scope.stream)
             }
         }
 
