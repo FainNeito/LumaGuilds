@@ -18,7 +18,10 @@ Outgoing messages still use the encrypted webhook.
 2. The owner opens `/g webhook` and clicks Invite Bot or shares Copy Link
    with someone who has Manage Server. Restrict inherited @everyone access.
    Administrator permission blocks the relay.
-   Give it View Channel in a dedicated private text channel. Do not map the
+   Deny View Channel to @everyone and grant it to the bot and intended members
+   in a dedicated private text channel. Setup and inbound delivery require this
+   privacy setting. Making the channel public pauses inbound chat. Restrict
+   other roles separately. Outbound webhook delivery is independent. Do not map the
    channel to DiscordSRV game chat or the console. Tell participants that
    ordinary text from linked guild members will be visible in Minecraft.
 3. The Minecraft guild owner uses `/link` and must have Manage Channels there.
@@ -32,7 +35,7 @@ Outgoing messages still use the encrypted webhook.
    The prefix identifies Discord and the linked Minecraft name.
 
 One line up to 256 UTF-16 units, one message per sender per 1.5 seconds.
-No files, edits, commands beginning with slash or !, bot messages, webhook
+Messages with attachments are dropped, including captions. No edits, commands beginning with slash or !, bot messages, webhook
 echoes, chat replay or cross-guild broadcasts. Outages and slow checks drop
 messages. Discord handles server-side filtering. The inbound bridge checks
 guild and RoseChat mutes plus the Staff Discord preflight, then delivers

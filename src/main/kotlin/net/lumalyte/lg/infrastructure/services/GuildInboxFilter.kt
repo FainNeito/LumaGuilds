@@ -9,8 +9,9 @@ internal class GuildInboxFilter {
     private val unsafe = Regex("[\\p{Cc}\\p{Cf}\\p{Co}\\p{Zl}\\p{Zp}\\u00A7]")
 
     @Synchronized
-    fun accept(id: String, author: String, bot: Boolean, webhook: Boolean, raw: String, now: Long): String? {
-        if (bot || webhook || raw.length !in 1..256 || unsafe.containsMatchIn(raw)) return null
+    fun accept(id: String, author: String, bot: Boolean, webhook: Boolean, raw: String, now: Long,
+               hasAttachments: Boolean = false): String? {
+        if (bot || webhook || hasAttachments || raw.length !in 1..256 || unsafe.containsMatchIn(raw)) return null
         val text = raw.trim()
         if (text.isEmpty() || text.startsWith('/') || text.startsWith('!')) return null
         seen.entries.removeIf { now - it.value > 30000 }
@@ -22,9 +23,14 @@ internal class GuildInboxFilter {
 
 internal object GuildBot {
     fun allowed(token: String, networkToken: String): Boolean {
-        val primary = networkToken.removePrefix("Bot ").trim()
-        return primary.isNotBlank() && token.isNotBlank() && token.none(Char::isWhitespace) && token != primary
+        val raw = networkToken.trim()
+        val primary = if (raw.startsWith("Bot ", ignoreCase = true)) raw.drop(4).trim() else raw
+        return primary.isNotBlank() && !primary.equals("Bot", ignoreCase = true) &&
+            primary.none(Char::isWhitespace) && token.isNotBlank() && token.none(Char::isWhitespace) && token != primary
     }
+
+    fun canReceive(view: Boolean, public: Boolean, admin: Boolean, unavailable: Boolean) =
+        view && !public && !admin && !unavailable
 
     fun invite(id: String, network: String, publicBot: Boolean, codeGrant: Boolean): String? {
         val snowflake = Regex("[1-9][0-9]{16,19}")
