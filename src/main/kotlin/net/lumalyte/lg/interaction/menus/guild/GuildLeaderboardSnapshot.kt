@@ -5,18 +5,14 @@ import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.application.services.QuestService
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.values.GuildLevelBoard
 import net.lumalyte.lg.domain.values.PrestigeNumeral
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 
-private const val LEVELS_PER_PRESTIGE = 100
-
-// Legacy guild records can exceed the current progression cap. Only a completed prestige unlocks the next band.
-private fun cycleLevel(level: Int) = level.coerceIn(1, LEVELS_PER_PRESTIGE)
-
 internal data class GuildLeaderboardEntry(val guild: Guild, val rank: Int, val score: Int, val members: Int, val prestige: Int = 0) {
     fun prestigeDetail(tab: Int, levelLabel: String): String =
-        PrestigeNumeral.of(prestige) + if (tab == 0) " · $levelLabel ${cycleLevel(guild.level)}" else ""
+        PrestigeNumeral.of(prestige) + if (tab == 0) " · $levelLabel ${GuildLevelBoard.cycleLevel(guild.level)}" else ""
 }
 
 internal data class GuildLeaderboardSnapshot(val page: Int, val pages: Int, val rows: List<GuildLeaderboardEntry>)
@@ -61,10 +57,11 @@ internal class GuildLeaderboardSource(
 
     companion object {
         private fun score(tab: Int, current: Int, prestige: Int): Int =
-            if (tab == 0) prestige * LEVELS_PER_PRESTIGE + cycleLevel(current) else current
+            if (tab == 0) GuildLevelBoard.score(current, prestige) else current
 
         internal fun order(tab: Int, scores: Map<java.util.UUID, Int>, tiers: Map<java.util.UUID, Int>): Comparator<Guild> =
-            compareByDescending<Guild> { score(tab, scores[it.id] ?: 0, tiers[it.id] ?: 0) }
+            if (tab == 0) GuildLevelBoard.order(scores, tiers)
+            else compareByDescending<Guild> { scores[it.id] ?: 0 }
                 .thenBy { it.name.lowercase() }.thenBy { it.id.toString() }
 
         private fun prestigeCounts(): Map<java.util.UUID, Int> =

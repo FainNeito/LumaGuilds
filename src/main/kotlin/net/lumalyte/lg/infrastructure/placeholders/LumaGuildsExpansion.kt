@@ -12,6 +12,8 @@ import net.lumalyte.lg.infrastructure.persistence.migrations.ChapterReadSQL
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import co.aikar.idb.Database
 import net.lumalyte.lg.utils.ColorCodeUtils
+import net.lumalyte.lg.domain.values.GuildLevelBoard
+import net.lumalyte.lg.application.persistence.PrestigeHistory
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -122,7 +124,7 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
 
     // --- Top leaderboard cache (30s TTL) ---
     private data class CachedTop(val expiresAt: Instant, val rows: List<TopRow>)
-    private data class TopRow(val guildId: UUID, val value: Double)
+    private data class TopRow(val guildId: UUID, val value: Double, val levelTier: Int? = null)
     private val topCache = ConcurrentHashMap<String, CachedTop>()
     private val topCacheTtlSeconds = 30L
     private data class CachedQuestState(
@@ -531,7 +533,7 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
     // Format: top_<category>_<rank>_<field>
     //   category: level | balance | activity | members | age
     //   rank: 1..N (1-based)
-    //   field: name | tag | tag_mm | tag_plain | id | value | level | members |
+    //   field: name | raw_name | tag | tag_mm | tag_plain | id | value | level | members |
     //          balance | activity | age_days | emoji | emoji_mm
     // Examples: top_balance_1_name, top_level_3_value, top_activity_2_members
     // -----------------------------------------------------------------
@@ -553,13 +555,21 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
     }
 
     private fun formatTopField(guild: Guild, row: TopRow, field: String): String = when (field) {
-        "name" -> guild.name
+        "name" -> {
+            val tier = row.levelTier ?: 0
+            if (tier == 0) guild.name else {
+                val raw = PrestigePlaceholder.badge(tier, prestigeSettings().badges)
+                val icon = stripFormatting(ColorCodeUtils.toMiniMessage(raw)).trim()
+                if (icon.isBlank()) guild.name else "${guild.name} $icon"
+            }
+        }
+        "raw_name" -> guild.name
         "tag" -> guild.tag ?: "§6${guild.name}"
         "tag_mm" -> renderTagAsMiniMessage(guild)
         "tag_plain" -> guild.tag?.let { stripFormatting(it) } ?: guild.name
         "id" -> guild.id.toString()
         "value" -> formatScore(row.value)
-        "level" -> guild.level.toString()
+        "level" -> if (row.levelTier != null) formatScore(row.value) else guild.level.toString()
         "members" -> safeMemberCount(guild.id).toString()
         "balance" -> safeBalance(guild.id).toString()
         "activity" -> safeWeeklyActivityScore(guild.id).toString()
@@ -608,13 +618,18 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
     private fun computeTop(category: String): List<TopRow> {
         val limit = TOP_CACHE_LIMIT
         return when (category) {
-            "level" -> guildService.getAllGuilds()
-                .map { g ->
-                    val xp = progressionRepository.getGuildProgression(g.id)?.totalExperience ?: 0
-                    TopRow(g.id, g.level * 1_000_000.0 + xp)
+            "level" -> {
+                val all = guildService.getAllGuilds()
+                val tiers = runCatching {
+                    getKoin().getOrNull<PrestigeHistory>()?.standings()?.associate { it.guildId to it.prestige }
+                }.onFailure { net.lumalyte.lg.application.logging.SwallowedErrors.log("level standings", it) }
+                    .getOrNull().orEmpty()
+                val levels = all.associate { it.id to it.level }
+                all.sortedWith(GuildLevelBoard.order(levels, tiers)).take(limit).map { guild ->
+                    val tier = tiers[guild.id] ?: 0
+                    TopRow(guild.id, GuildLevelBoard.score(guild.level, tier).toDouble(), tier)
                 }
-                .sortedByDescending { it.value }
-                .take(limit)
+            }
             // REQ-156: tier first, then current-run level and XP; value is the tier.
             "prestige" -> guildService.getAllGuilds()
                 .map { g ->
