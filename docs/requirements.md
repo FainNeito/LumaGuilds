@@ -1009,7 +1009,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 **Ubiquitous.** THE SYSTEM SHALL pose every Hall statue in Guard and SHALL offer only the Nameplate, Title flourish and Plinth theme slots in Hall Display; Pose, Spotlight, Hall sound, Aura and Trophy are removed, and saved choices for them are ignored.
 
 ### REQ-284
-**Ubiquitous.** THE SYSTEM SHALL show each prestiged guild's prestige ("Prestige N") on its guild leaderboard row, on the members line so the card layout and order are unchanged.
+**Ubiquitous.** THE SYSTEM SHALL show each prestiged guild's prestige ("Prestige N") on its guild leaderboard row, on the members line and the configured prestige icon beside the name on Java and Bedrock. On the Level tab, rank and display 100 levels per completed prestige plus the current level before pagination. Preserve the current level for gameplay and leave Quest wins and Online scores unchanged.
 
 ### REQ-285
 **Ubiquitous.** THE SYSTEM SHALL show the guild's actual standing ("#N of M guilds") on the Guild Progression page's Guild Rank item, using the leaderboard's level order.
