@@ -1070,3 +1070,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-307
 **Event-driven.** WHEN a guild member clicks Custom Deposit or Custom Withdraw in the guild bank menu THE SYSTEM SHALL close the menu, ask for the amount in chat, consume the next chat line instead of posting it publicly, apply the deposit or withdrawal with the same checks as the preset buttons when the line is a positive whole number (commas and underscores allowed), reject anything else with a message, treat `cancel` as cancelling, and reopen the bank menu afterwards.
+
+### REQ-308
+**Event-driven.** WHEN a hologram requests the level leaderboard THE SYSTEM SHALL use the same capped cumulative levels and tie order as the guild menu. The existing `top_level_<rank>_name` SHALL append the configured prestige icon for completed tiers, `raw_name` SHALL return the original name, and `level` and `value` SHALL show the cumulative level. Other categories SHALL keep their names and scores.
