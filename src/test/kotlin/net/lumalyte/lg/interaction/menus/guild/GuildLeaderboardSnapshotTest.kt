@@ -24,6 +24,25 @@ internal class GuildLeaderboardSnapshotTest {
     private fun guild(name: String, level: Int = 1) = Guild(UUID.randomUUID(), name, createdAt = Instant.EPOCH).copy(level = level)
     @AfterEach fun cleanup() = unmockkAll()
 
+    @Test fun legacyOverflowCannotCrossAPrestigeBoundary() {
+        val stale = guild("Alpha", 301)
+        val next = guild("Zulu", 1)
+        every { guilds.getAllGuilds() } returns setOf(stale, next)
+        every { members.getMemberCount(any()) } returns 1
+        every { quests.recordedWins() } returns mapOf(stale.id to 450)
+        for (tier in 0..5) {
+            val source = GuildLeaderboardSource(guilds, members, quests) {
+                mapOf(stale.id to tier, next.id to tier + 1)
+            }
+            val rows = source.snapshot(viewer, 0, 0).rows
+            assertEquals(listOf(next, stale), rows.map { it.guild })
+            assertEquals(listOf(tier * 100 + 101, tier * 100 + 100), rows.map { it.score })
+            if (tier > 0) assertTrue(rows.last().prestigeDetail(0, "Level").endsWith("Level 100"))
+            assertEquals(2 to 2, source.levelStanding(stale.id))
+            assertEquals(450, source.snapshot(viewer, 1, 0).rows.first().score)
+        }
+    }
+
     @Test fun prestigeAddsCompletedCyclesBeforePagingAndMatchesProgressionRank() {
         val capped = guild("Alpha", 100)
         val fresh = guild("Zulu", 1)
