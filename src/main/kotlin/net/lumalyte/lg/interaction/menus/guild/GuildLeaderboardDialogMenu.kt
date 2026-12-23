@@ -42,20 +42,21 @@ internal class GuildLeaderboardDialogMenu(
         val snapshot = GuildLeaderboardSource(guilds, members, quests).snapshot(player, tab, page)
         val pages = snapshot.pages
         page = snapshot.page
+        val badges = LeaderboardBadges.forPage(snapshot)
         val cards =
             snapshot.rows.map { row ->
                 val guild = row.guild
                 val rank = row.rank
                 val lines =
                     listOf(
-                        Component.text(
+                        badges.javaName(Component.text(
                             "#$rank ${guild.name}${if (guild.id == ownGuild?.id) " (you)" else ""}",
                             if (guild.id == ownGuild?.id) NamedTextColor.GREEN else NamedTextColor.GOLD,
-                        ),
+                        ), row.prestige),
                         // REQ-284: prestige rides on the members line, so the card keeps its two lines.
                         Component.text("${row.members} ${lang.raw("dialog_v2.members")}").let { line ->
                             if (row.prestige > 0) line.append(lang.gui("dialog_v2.leaderboard_prestige",
-                                "tier" to net.lumalyte.lg.domain.values.PrestigeNumeral.of(row.prestige))) else line
+                                "tier" to row.prestigeDetail(tab, lang.raw("dialog_v2.rank_level")))) else line
                         },
                     )
                 GuildDialogItem(
