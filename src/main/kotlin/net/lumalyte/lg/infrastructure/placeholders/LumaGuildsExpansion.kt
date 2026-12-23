@@ -560,7 +560,16 @@ class LumaGuildsExpansion : PlaceholderExpansion(), KoinComponent {
             if (tier == 0) guild.name else {
                 val raw = PrestigePlaceholder.badge(tier, prestigeSettings().badges)
                 val icon = stripFormatting(ColorCodeUtils.toMiniMessage(raw)).trim()
-                if (icon.isBlank()) guild.name else "${guild.name} $icon"
+                if (icon.isBlank()) guild.name else {
+                    // Bare Hangul codepoints render as letters in the client's default font.
+                    val badge = PrestigePlaceholder.withFonts(icon) { nexoEmojiService.glyphFont(it) }
+                    val label = when {
+                        badge != icon -> "<white>$badge</white>"
+                        icon.any { it in '\uB025'..'\uB02A' } -> "✦" + PrestigePlaceholder.roman(tier)
+                        else -> icon
+                    }
+                    "${guild.name} $label"
+                }
             }
         }
         "raw_name" -> guild.name

@@ -101,7 +101,7 @@ Cached for 30 seconds. Returns `""` if the slot is empty.
 
 | Field | Value |
 |---|---|
-| `name` | Guild name with the configured badge appended only on the level board for prestiged guilds |
+| `name` | Guild name with the configured badge appended only on the level board for prestiged guilds. Uses MiniMessage for Nexo fonts and a star with a Roman numeral if the badge font is unavailable |
 | `raw_name` | Guild name without the badge |
 | `tag` | Formatted tag |
 | `tag_mm` | Tag normalized to MiniMessage |

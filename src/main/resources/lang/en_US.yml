@@ -2190,11 +2190,6 @@ command:
         failed_to_save_party_preference: '<red>❌ Failed to save party preference!'
         guild_chat_off: '<gray>You left guild chat. Only one chat can be on at a time.'
     quick_ally_chat:
-      default:
-        quick_ally_chat: '<dark_aqua>=== Quick Ally Chat ==='
-        to_toggle_permanent_ally_chat_mode_use: '<gray>To toggle permanent ally chat mode, use <white>/g allychat<gray>.'
-        use_gac_message_to_send_a_single: '<gray>Use <white>/gac \<message> <gray>to send a single message to ally chat.'
-        your_chat_channel_won_t_change_you: '<gray>Your chat channel won''t change — you stay in your current chat.'
       message:
         ally_channel_is_not_configured_in_rosechat: '<red>❌ Ally channel is not configured in RoseChat.'
         message_cannot_be_empty: '<red>❌ Message cannot be empty.'
@@ -2212,10 +2207,6 @@ command:
         you_don_t_have_permission_to_send: '<red>❌ You don''t have permission to send announcements!'
         you_have_announcement_permission_in_multiple_guilds: '<red>❌ You have announcement permission in multiple guilds. Please leave extra guilds or ask an admin for help.'
     quick_guild_chat:
-      default:
-        quick_guild_chat: '<dark_green>=== Quick Guild Chat ==='
-        to_toggle_permanent_guild_chat_mode_use: '<gray>To toggle permanent guild chat mode, use <white>/g chat<gray>.'
-        use_gc_message_to_send_a_single: '<gray>Use <white>/gc \<message> <gray>to send a single message to guild chat.'
       message:
         guild_channel_is_not_configured_in_rosechat: '<red>❌ Guild channel is not configured in RoseChat.'
         your_guild_is_muted_guild_chat_is: '<red>❌ Your guild is muted — guild chat is disabled until the mute expires.'

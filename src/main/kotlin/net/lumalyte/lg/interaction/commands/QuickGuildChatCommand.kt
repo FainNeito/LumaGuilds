@@ -18,29 +18,26 @@ import org.koin.core.component.inject
  * changing the player's current chat channel (which `/g chat` permanently
  * toggles).
  *
- * `/gc` alone shows help text.
+ * `/gc` alone toggles the channel.
  */
 @CommandAlias("gc")
-internal class QuickGuildChatCommand : BaseCommand(), KoinComponent {
+internal class QuickGuildChatCommand(private val guildCommands: GuildCommand) : BaseCommand(), KoinComponent {
     private val lang: LangService by inject()
     private val guildService: GuildService by inject()
     private val penaltyService: PenaltyService by inject()
 
-    /** Shows usage help when `/gc` is typed without arguments. */
     @Default
     @CommandPermission("lumaguilds.guild.chat")
-    fun onDefault(player: Player) {
-        if (!player.requireGuildMembership(guildService, lang)) return
-        player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.quick_guild_chat"))
-        player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.use_gc_message_to_send_a_single"))
-        player.sendMessage(lang.msg("command.migrated.quick_ally_chat.default.your_chat_channel_won_t_change_you"))
-        player.sendMessage(lang.msg("command.migrated.quick_guild_chat.default.to_toggle_permanent_guild_chat_mode_use"))
-    }
+    fun onDefault(player: Player) = guildCommands.onGuildChat(player)
 
     /** Sends a one-shot message to the RoseChat guild channel via quickChat. */
     @Default
     @CommandPermission("lumaguilds.guild.chat")
     fun onMessage(player: Player, vararg message: String) {
+        if (message.isEmpty() || message.all { it.isBlank() }) {
+            onDefault(player)
+            return
+        }
         if (!player.requireGuildMembership(guildService, lang)) return
 
         val guildId = guildService.getPlayerGuilds(player.uniqueId).firstOrNull()?.id
