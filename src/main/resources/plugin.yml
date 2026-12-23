@@ -33,10 +33,10 @@ commands:
     usage: /pc <subcommand> [args]
     aliases: [pchat, partychat]
   gc:
-    description: Send a quick message to guild chat without changing your chat channel
+    description: Toggle guild chat or send one message without switching channels
     usage: /gc [message]
   gac:
-    description: Send a quick message to ally chat without changing your chat channel
+    description: Toggle ally chat or send one message without switching channels
     usage: /gac [message]
   gmc:
     description: Send a quick message to guild mod chat (moderators only)

@@ -963,12 +963,13 @@ class LumaGuilds : JavaPlugin() {
      * Registers non-claim commands (guilds, etc.).
      */
     private fun registerNonClaimCommands() {
-        commandManager.registerCommand(GuildCommand())
+        val guildCommands = GuildCommand()
+        commandManager.registerCommand(guildCommands)
         val partyChatCommand = PartyChatCommand()
         commandManager.registerCommand(partyChatCommand)
         commandManager.registerCommand(net.lumalyte.lg.interaction.commands.PartyCommand(partyChatCommand))
-        commandManager.registerCommand(QuickGuildChatCommand())
-        commandManager.registerCommand(QuickAllyChatCommand())
+        commandManager.registerCommand(QuickGuildChatCommand(guildCommands))
+        commandManager.registerCommand(QuickAllyChatCommand(guildCommands))
         commandManager.registerCommand(QuickModChatCommand())
         commandManager.registerCommand(QuickAnnounceCommand())
         commandManager.registerCommand(
