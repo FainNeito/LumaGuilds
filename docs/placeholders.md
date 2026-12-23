@@ -95,13 +95,13 @@ Format: `%lumaguilds_top_<category>_<rank>_<field>%`
 - **rank** — `1` to `25` (1-based)
 - **field** — see table below
 
-On the level board, both `level` and `value` show 100 per completed prestige plus the current level clamped to 1�100. Prestige I at level 1 ranks at 101. Ties follow the menu by name, then UUID.
+On the level board, both `level` and `value` show 100 per completed prestige plus the current level clamped to 1�100. Prestige I at level 1 ranks at 101. Ties follow the menu by name, then UUID.
 
 Cached for 30 seconds. Returns `""` if the slot is empty.
 
 | Field | Value |
 |---|---|
-| `name` | Guild name with the configured badge appended only on the level board for prestiged guilds |
+| `name` | Guild name with the configured badge appended only on the level board for prestiged guilds. Uses MiniMessage for Nexo fonts and a star with a Roman numeral if the badge font is unavailable |
 | `raw_name` | Guild name without the badge |
 | `tag` | Formatted tag |
 | `tag_mm` | Tag normalized to MiniMessage |

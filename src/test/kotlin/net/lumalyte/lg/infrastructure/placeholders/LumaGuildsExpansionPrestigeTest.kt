@@ -2,6 +2,7 @@ package net.lumalyte.lg.infrastructure.placeholders
 
 import net.lumalyte.lg.application.persistence.PrestigeHistory
 import net.lumalyte.lg.domain.rewards.HallStanding
+import net.lumalyte.lg.infrastructure.services.NexoEmojiService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -45,8 +46,11 @@ class LumaGuildsExpansionPrestigeTest {
     @BeforeEach
     fun setup() {
         stopKoin()
+        val emoji = mockk<NexoEmojiService>()
+        every { emoji.glyphFont(any()) } returns "nexo:default"
         startKoin {
             modules(module {
+                single<NexoEmojiService> { emoji }
                 single<PrestigeHistory> { history }
                 single<GuildService> { guildService }
                 single<MemberService> { memberService }
@@ -84,10 +88,10 @@ class LumaGuildsExpansionPrestigeTest {
         }
         val expansion = LumaGuildsExpansion()
         fun field(key: String) = expansion.onPlaceholderRequest(null, "top_level_$key")
-        assertEquals("Vibe \uB026", field("1_name"))
+        assertEquals("Vibe <white><font:nexo:default>\uB026</font></white>", field("1_name"))
         assertEquals("Vibe", field("1_raw_name"))
         assertEquals("201", field("1_level"))
-        assertEquals("WOT \uB025", field("2_name"))
+        assertEquals("WOT <white><font:nexo:default>\uB025</font></white>", field("2_name"))
         assertEquals("101", field("2_value"))
         assertEquals("101", field("2_level"))
         assertEquals("Alpha", field("3_name"))
