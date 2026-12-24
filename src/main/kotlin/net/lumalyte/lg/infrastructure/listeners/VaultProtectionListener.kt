@@ -7,6 +7,7 @@ import net.lumalyte.lg.application.services.GuildVaultService
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.entities.VaultStatus
+import org.bukkit.ExplosionResult
 import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.entity.Player
@@ -366,6 +367,9 @@ class VaultProtectionListener : Listener, KoinComponent {
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onEntityExplode(event: EntityExplodeEvent) {
+        // Wind charges can list a chest without breaking it.
+        if (!destroysVault(event.explosionResult)) return
+
         val config = getConfig()
 
         // Check each block in the explosion
@@ -582,3 +586,6 @@ class VaultProtectionListener : Listener, KoinComponent {
         return false
     }
 }
+
+internal fun destroysVault(result: ExplosionResult) =
+    result == ExplosionResult.DESTROY || result == ExplosionResult.DESTROY_WITH_DECAY
