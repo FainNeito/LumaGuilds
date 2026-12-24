@@ -1,6 +1,7 @@
 package net.lumalyte.lg.application.persistence
 
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.GuildHomes
 import java.util.UUID
 
 /**
@@ -75,6 +76,9 @@ interface GuildRepository {
      * @return true if successful, false otherwise.
      */
     fun update(guild: Guild): Boolean
+
+    /** Only intentional home edits may replace the map. Reject a stale edit. */
+    fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean
 
     /** Clears only the still-equipped emoji; implementations must preserve other guild fields. */
     fun clearEmoji(guildId: UUID, expected: String): Boolean {

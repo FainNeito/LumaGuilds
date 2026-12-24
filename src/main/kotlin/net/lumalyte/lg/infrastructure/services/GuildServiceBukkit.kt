@@ -452,8 +452,7 @@ class GuildServiceBukkit(
             }
             val effectiveHome = home.copy(allowedRankIds = effectiveAllowed)
             val updatedHomes = guild.homes.withHome(homeName, effectiveHome)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guildId, guild.homes, updatedHomes)
             if (!result) return false
             if (!alreadySaved && managed && homeAccess.grantNewHome(guildId, homeName, availableSlots) != true) {
                 // Do not discard the saved coordinates if a second DB write fails.
@@ -551,8 +550,7 @@ class GuildServiceBukkit(
             }
 
             val updatedHomes = guild.homes.withoutHome(homeName)
-            val updatedGuild = guild.copy(homes = updatedHomes)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guildId, guild.homes, updatedHomes)
             if (result) {
                 homeActivationService.removeActivation(guildId, homeName)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeGrant(guildId, homeName).not()) {
@@ -585,8 +583,7 @@ class GuildServiceBukkit(
                 return false
             }
 
-            val updatedGuild = guild.copy(homes = GuildHomes.EMPTY)
-            val result = guildRepository.update(updatedGuild)
+            val result = guildRepository.updateHomes(guildId, guild.homes, GuildHomes.EMPTY)
             if (result) {
                 homeActivationService.removeAllActivations(guildId)
                 if (homeAccess.isManaged(guildId) == true && homeAccess.removeAllGrants(guildId).not()) {
@@ -955,8 +952,7 @@ class GuildServiceBukkit(
             logger.warn("setHomeAllowedRanks: dropping ${rejected.size} non-guild rank id(s) for guild $guildId home '$homeName': $rejected")
         }
         val updatedHome = home.copy(allowedRankIds = sanitized)
-        val updatedGuild = guild.copy(homes = guild.homes.withHome(homeName, updatedHome))
-        return guildRepository.update(updatedGuild)
+        return guildRepository.updateHomes(guildId, guild.homes, guild.homes.withHome(homeName, updatedHome))
     }
 
     override fun setAllyHomeAllowedGuilds(

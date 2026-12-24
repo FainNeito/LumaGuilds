@@ -69,7 +69,7 @@ class GuildHomeAccessGrantRepositorySQLTest : RewardSqlTestFixture() {
         val ranks = setOf(UUID.randomUUID())
         val guild = repo.getById(guildId)!!
         val restricted = guild.homes.getHome("outpost-1")!!.copy(allowedRankIds = ranks)
-        assertTrue(repo.update(guild.copy(homes = guild.homes.withHome("outpost-1", restricted))))
+        assertTrue(repo.updateHomes(guild.id, guild.homes, guild.homes.withHome("outpost-1", restricted)))
         val before = repo.getById(guildId)!!.homes.getHome("outpost-1")
         assertEquals(ranks, before?.allowedRankIds)
         assertFalse(repo.renameHome(guildId, "outpost-1", "LEGACY-2"))
