@@ -2049,6 +2049,7 @@ command:
         is_not_an_ally_of_your_guild: '<red><guild> is not an ally of your guild.'
         no_guild_named_found: '<red>No guild named ''<guild>'' found.'
       setallyhome:
+        save_failed: '<red>❌ Could not save the ally home. Please try again or contact staff.'
         allied_guilds_with_the_ally_home_perk: '<gray>Allied guilds with the ally home perk can now teleport here.'
         ally_home_set_to_your_current_location: '<green>✅ Ally home set to your current location!'
         failed_to_set_ally_home_you_may: '<red>❌ Failed to set ally home. You may not have permission.'
