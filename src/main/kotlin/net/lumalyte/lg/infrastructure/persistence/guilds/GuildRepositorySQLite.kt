@@ -31,7 +31,7 @@ class GuildRepositorySQLite(
             .experienceForNextLevel(1)
     })
 
-    private val guilds: MutableMap<UUID, Guild> = mutableMapOf()
+    private val guilds = java.util.concurrent.ConcurrentHashMap<UUID, Guild>()
     private val recruitmentAccess by lazy { GuildRecruitmentAccessSQL(storage) }
 
     /** Test-only interleaving seam; unset in production. */
@@ -368,41 +368,49 @@ class GuildRepositorySQLite(
         return byGuild.mapValues { (_, m) -> GuildHomes(m.toMap()) }
     }
 
-    /**
-     * Replaces all rows for the given guild in `guild_homes` with the entries from
-     * the in-memory model. Called from `add` and `update`.
-     *
-     * The DELETE + re-INSERT pair runs inside a single SQLite transaction so that a
-     * mid-loop INSERT failure cannot leave the table empty (which would silently
-     * wipe every named home — the legacy `guilds.home_*` columns only cover the
-     * default home). On any failure the transaction is rolled back and the caller
-     * sees a thrown SQLException, which the outer `add`/`update` catch translates
-     * to a `false` return so the in-memory cache stays in sync with the DB.
-     */
+    /** Commit the legacy fallback and all named rows together before publishing the cache. */
     private fun writeGuildHomes(guild: Guild) {
         val deleteSql = "DELETE FROM guild_homes WHERE guild_id = ?"
         val insertSql = """
             INSERT INTO guild_homes (guild_id, name, world_id, x, y, z, allowed_ranks)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
-        val committed = storage.connection.createTransaction { stmt ->
-            stmt.executeUpdateQuery(deleteSql, guild.id.toString())
-            for ((homeName, home) in guild.homes.homes) {
-                stmt.executeUpdateQuery(
-                    insertSql,
-                    guild.id.toString(),
-                    homeName,
-                    home.worldId.toString(),
-                    home.position.x,
-                    home.position.y,
-                    home.position.z,
-                    home.allowedRankIds.joinToString(",") { it.toString() }
+        // Keep the connection through rollback even when an individual statement fails.
+        storage.connection.connection.use { db ->
+            val auto = db.autoCommit
+            db.autoCommit = false
+            try {
+                fun execute(sql: String, vararg values: Any?) {
+                    db.prepareStatement(sql).use { statement ->
+                        values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+                        statement.executeUpdate()
+                    }
+                }
+                val main = guild.homes.defaultHome
+                execute(
+                    "UPDATE guilds SET home_world = ?, home_x = ?, home_y = ?, home_z = ? WHERE id = ?",
+                    main?.worldId?.toString(), main?.position?.x, main?.position?.y, main?.position?.z, guild.id.toString()
                 )
+                execute(deleteSql, guild.id.toString())
+                for ((homeName, home) in guild.homes.homes) {
+                    execute(
+                        insertSql,
+                        guild.id.toString(),
+                        homeName,
+                        home.worldId.toString(),
+                        home.position.x,
+                        home.position.y,
+                        home.position.z,
+                        home.allowedRankIds.joinToString(",") { it.toString() }
+                    )
+                }
+                db.commit()
+            } catch (error: Exception) {
+                db.rollback()
+                throw error
+            } finally {
+                db.autoCommit = auto
             }
-            true
-        }
-        if (!committed) {
-            throw SQLException("guild_homes write transaction did not commit for ${guild.id}")
         }
     }
 
@@ -583,18 +591,18 @@ class GuildRepositorySQLite(
     }
 
     override fun refreshCachedLevel(guildId: UUID) {
-        val cached = guilds[guildId] ?: return
+        if (!guilds.containsKey(guildId)) return
         val row = storage.connection.getResults("SELECT level FROM guilds WHERE id = ?", guildId.toString()).firstOrNull() ?: return
-        guilds[guildId] = cached.copy(level = row.getInt("level"))
+        guilds.computeIfPresent(guildId) { _, latest -> latest.copy(level = row.getInt("level")) }
     }
 
     override fun getAll(): Set<Guild> = guilds.values.toSet()
 
     @Synchronized
     override fun refreshCachedAccess(guildId: UUID) {
-        val cached = guilds[guildId] ?: return
+        if (!guilds.containsKey(guildId)) return
         val row = storage.connection.getFirstRow("SELECT is_open FROM guilds WHERE id = ?", guildId.toString()) ?: return
-        guilds[guildId] = cached.copy(isOpen = row.guildAccessFlag())
+        guilds.computeIfPresent(guildId) { _, latest -> latest.copy(isOpen = row.guildAccessFlag()) }
     }
 
     @Synchronized
@@ -610,11 +618,25 @@ class GuildRepositorySQLite(
     
     override fun getById(id: UUID): Guild? = guilds[id]
 
+    @Synchronized
+    override fun updateHomes(guildId: UUID, expected: GuildHomes, replacement: GuildHomes): Boolean {
+        val current = guilds[guildId] ?: return false
+        if (current.homes != expected) return false
+        return try {
+            writeGuildHomes(current.copy(homes = replacement))
+            guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = replacement) } != null
+        } catch (e: SQLException) {
+            logger.error("Failed to save homes for guild $guildId", e)
+            false
+        }
+    }
+
+    @Synchronized
     override fun renameHome(guildId: UUID, oldName: String, newName: String): Boolean {
         val guild = guilds[guildId] ?: return false
         if (!guild.homes.canRename(oldName, newName)) return false
         val renamed = GuildHomes(guild.homes.homes.mapKeys { (key, _) -> if (key == oldName) newName else key })
-        // Do not use update(guild): its generic save replaces every home row.
+        // Keep the access grants and activations attached to the renamed home.
         try {
             storage.connection.connection.use { db ->
                 val auto = db.autoCommit
@@ -644,7 +666,7 @@ class GuildRepositorySQLite(
                         return false
                     }
                     db.commit()
-                    guilds[guildId] = guild.copy(homes = renamed)
+                    guilds.computeIfPresent(guildId) { _, latest -> latest.copy(homes = renamed) }
                 } catch (error: Exception) {
                     db.rollback()
                     throw error
@@ -1001,7 +1023,7 @@ class GuildRepositorySQLite(
         // Use cached column existence check
         val sql = if (hasLfgColumns && hasTrackingColumn && hasBankFrozenColumn) {
             """
-            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?, home_world = ?, home_x = ?, home_y = ?, home_z = ?,
+            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?,
             level = ?, bank_balance = ?, mode = ?, mode_changed_at = ?,
             vault_status = ?, vault_chest_world = ?, vault_chest_x = ?, vault_chest_y = ?, vault_chest_z = ?, is_open = CASE WHEN EXISTS (SELECT 1 FROM guild_recruitment_profiles WHERE guild_id = ?) THEN is_open ELSE ? END,
             join_fee_enabled = ?, join_fee_amount = ?, tracking_enabled = ?, bank_frozen = ?, ${bannermanSetSql}${guiThemeSetSql}
@@ -1010,7 +1032,7 @@ class GuildRepositorySQLite(
             """.trimIndent()
         } else if (hasLfgColumns && hasTrackingColumn) {
             """
-            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?, home_world = ?, home_x = ?, home_y = ?, home_z = ?,
+            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?,
             level = ?, bank_balance = ?, mode = ?, mode_changed_at = ?,
             vault_status = ?, vault_chest_world = ?, vault_chest_x = ?, vault_chest_y = ?, vault_chest_z = ?, is_open = CASE WHEN EXISTS (SELECT 1 FROM guild_recruitment_profiles WHERE guild_id = ?) THEN is_open ELSE ? END,
             join_fee_enabled = ?, join_fee_amount = ?, tracking_enabled = ?, ${bannermanSetSql}${guiThemeSetSql}
@@ -1019,7 +1041,7 @@ class GuildRepositorySQLite(
             """.trimIndent()
         } else if (hasLfgColumns) {
             """
-            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?, home_world = ?, home_x = ?, home_y = ?, home_z = ?,
+            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?,
             level = ?, bank_balance = ?, mode = ?, mode_changed_at = ?,
             vault_status = ?, vault_chest_world = ?, vault_chest_x = ?, vault_chest_y = ?, vault_chest_z = ?, is_open = CASE WHEN EXISTS (SELECT 1 FROM guild_recruitment_profiles WHERE guild_id = ?) THEN is_open ELSE ? END,
             join_fee_enabled = ?, join_fee_amount = ?, ${bannermanSetSql}${guiThemeSetSql}
@@ -1028,7 +1050,7 @@ class GuildRepositorySQLite(
             """.trimIndent()
         } else if (hasTrackingColumn) {
             """
-            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?, home_world = ?, home_x = ?, home_y = ?, home_z = ?,
+            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?,
             level = ?, bank_balance = ?, mode = ?, mode_changed_at = ?,
             vault_status = ?, vault_chest_world = ?, vault_chest_x = ?, vault_chest_y = ?, vault_chest_z = ?, tracking_enabled = ?, ${guiThemeSetSql}
             ally_home_world = ?, ally_home_x = ?, ally_home_y = ?, ally_home_z = ?, ally_home_allowed_guilds = ?
@@ -1036,7 +1058,7 @@ class GuildRepositorySQLite(
             """.trimIndent()
         } else {
             """
-            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?, home_world = ?, home_x = ?, home_y = ?, home_z = ?,
+            UPDATE guilds SET name = ?, description = ?, banner = ?, emoji = ?, tag = ?,
             level = ?, bank_balance = ?, mode = ?, mode_changed_at = ?,
             vault_status = ?, vault_chest_world = ?, vault_chest_x = ?, vault_chest_y = ?, vault_chest_z = ?, ${guiThemeSetSql}
             ally_home_world = ?, ally_home_x = ?, ally_home_y = ?, ally_home_z = ?, ally_home_allowed_guilds = ?
@@ -1045,9 +1067,6 @@ class GuildRepositorySQLite(
         }
 
         return try {
-            // Extract main home for backward compatibility with existing schema
-            val mainHome = guild.homes.defaultHome
-
             // Debug logging for vault updates
             logger.debug("Updating guild '{}' ({}): vault_status {}, vault_chest_location {}",
                 guild.name, guild.id, guild.vaultStatus.name, guild.vaultChestLocation)
@@ -1059,10 +1078,6 @@ class GuildRepositorySQLite(
                     guild.banner,
                     guild.emoji,
                     guild.tag,
-                    mainHome?.worldId?.toString(),
-                    mainHome?.position?.x,
-                    mainHome?.position?.y,
-                    mainHome?.position?.z,
                     guild.level,
                     guild.bankBalance,
                     guild.mode.name.lowercase(),
@@ -1094,10 +1109,6 @@ class GuildRepositorySQLite(
                     guild.banner,
                     guild.emoji,
                     guild.tag,
-                    mainHome?.worldId?.toString(),
-                    mainHome?.position?.x,
-                    mainHome?.position?.y,
-                    mainHome?.position?.z,
                     guild.level,
                     guild.bankBalance,
                     guild.mode.name.lowercase(),
@@ -1128,10 +1139,6 @@ class GuildRepositorySQLite(
                     guild.banner,
                     guild.emoji,
                     guild.tag,
-                    mainHome?.worldId?.toString(),
-                    mainHome?.position?.x,
-                    mainHome?.position?.y,
-                    mainHome?.position?.z,
                     guild.level,
                     guild.bankBalance,
                     guild.mode.name.lowercase(),
@@ -1161,10 +1168,6 @@ class GuildRepositorySQLite(
                     guild.banner,
                     guild.emoji,
                     guild.tag,
-                    mainHome?.worldId?.toString(),
-                    mainHome?.position?.x,
-                    mainHome?.position?.y,
-                    mainHome?.position?.z,
                     guild.level,
                     guild.bankBalance,
                     guild.mode.name.lowercase(),
@@ -1190,10 +1193,6 @@ class GuildRepositorySQLite(
                     guild.banner,
                     guild.emoji,
                     guild.tag,
-                    mainHome?.worldId?.toString(),
-                    mainHome?.position?.x,
-                    mainHome?.position?.y,
-                    mainHome?.position?.z,
                     guild.level,
                     guild.bankBalance,
                     guild.mode.name.lowercase(),
@@ -1215,9 +1214,10 @@ class GuildRepositorySQLite(
             logger.debug("Guild {} update: {} row(s) affected", guild.id, rowsAffected)
 
             if (rowsAffected > 0) {
-                // Persist the full named-home map; legacy home_* columns above only cover the default home.
-                writeGuildHomes(guild)
-                guilds[guild.id] = guild.copy(isOpen = currentAccess)
+                // General updates do not own home locations or their rank restrictions.
+                guilds.computeIfPresent(guild.id) { _, latest ->
+                    guild.copy(isOpen = currentAccess, homes = latest.homes)
+                }
                 // Reload the committed flag; a concurrent recruitment toggle may have changed it.
                 if (hasLfgColumns) refreshCachedAccess(guild.id)
             }

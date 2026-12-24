@@ -190,6 +190,7 @@ tasks.register<Test>("mariaDbRewardTest") {
     filter {
         includeTestsMatching("*Reward*RepositorySQLTest")
         includeTestsMatching("*GuildHomeAccessGrantRepositorySQLTest")
+        includeTestsMatching("*GuildHomeSnapshotSQLTest")
         includeTestsMatching("*GuildOutpostCombinedAcceptanceTest")
         includeTestsMatching("*ExperienceBoostRepositorySQLTest")
         includeTestsMatching("*PrestigeRepositorySQLTest")
