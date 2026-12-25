@@ -1073,3 +1073,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-308
 **Event-driven.** WHEN a hologram requests the level leaderboard THE SYSTEM SHALL use the same capped cumulative levels and tie order as the guild menu. The existing `top_level_<rank>_name` SHALL append the configured prestige icon for completed tiers, `raw_name` SHALL return the original name, and `level` and `value` SHALL show the cumulative level. Other categories SHALL keep their names and scores.
+
+### REQ-309
+**Event-driven.** WHEN the website requests the Hall of Prestige feed (REQ-301) and `web_api.prestige_statues` is true, THE SYSTEM SHALL add to each guild a `statue` showing what its Hall statue wears: the skin's player UUID and name (the chosen member, else the guild owner), the title, nameplate and plinth themes, and all four armor pieces with trim, leather dye and custom texture, using the tier default for any piece the guild has not picked. It SHALL leave `statue` out, not write it as null, while the setting is false (the default) or when that guild's display cannot be read, because the website rejects a feed with fields it does not know.
