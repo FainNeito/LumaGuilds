@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Hall statues on the website
+
+- The Hall of Prestige feed can include what each guild's Hall statue wears (REQ-309): skin, title, nameplate, plinth
+  and armor with trims, leather dyes and custom textures. Off by default: set `web_api.prestige_statues: true` once the
+  website accepts it, as a website that does not know the field rejects the whole feed.
+
 ### Personal invite blocks
 
 - `/guild block <player>`, `/guild unblock <player>` and `/guild blocked` (`lumaguilds.guild.block`, default true).

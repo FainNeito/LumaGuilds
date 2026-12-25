@@ -1093,10 +1093,11 @@ fun progressionModule() = module {
                 adjustments = getOrNull(),
                 disbanded = get(),
                 stints = get(),
-                guilds = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallGuildsBukkit(get(), get(), get(), get()),
+                guilds = net.lumalyte.lg.infrastructure.web.handlers.PrestigeHallGuildsBukkit(get(), get(), get(), get(), get(), get()),
                 catalog = get(),
                 config = { get<ConfigService>().loadConfig().progression.prestige },
                 stallsLive = { org.bukkit.Bukkit.getPluginManager().isPluginEnabled("EnthusiaMarket") },
+                statues = { get<ConfigService>().loadConfig().webApi.prestigeStatues },
             ),
             playerGuildSnapshot = { players ->
                 net.lumalyte.lg.infrastructure.persistence.guilds.PublicPlayerGuildSnapshotSql(get()).build(players)
