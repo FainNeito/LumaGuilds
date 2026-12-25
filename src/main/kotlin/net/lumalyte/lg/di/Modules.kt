@@ -1074,6 +1074,7 @@ fun progressionModule() = module {
             leaderboardService = get(),
             guildService = get(),
             memberService = get(),
+            rankService = get(),
             bannerService = get(),
             progressionRepository = get(),
             leaderboardRepository = get(),
