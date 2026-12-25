@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "net.lumalyte.lg"
-version = findProperty("releaseVersion")?.toString() ?: "3.0.0"
+version = findProperty("releaseVersion")?.toString() ?: "3.0.71"
 
 repositories {
     mavenLocal()
