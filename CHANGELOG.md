@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Interrupted withdrawals recover by themselves
+
+- If the server stops in the middle of a guild gold withdrawal, the bank no longer stays blocked when it is clear what
+  happened. Within a few minutes a paid withdrawal is finished, and one that was never paid is refunded with its fee.
+- Gold withdrawn as items is saved with the player right away, so a crash shortly after no longer loses it.
+
 ### Special gold items stay with the player
 
 - Guild gold deposits and other physical gold payments only take plain raw gold and raw gold blocks, plus the glinting

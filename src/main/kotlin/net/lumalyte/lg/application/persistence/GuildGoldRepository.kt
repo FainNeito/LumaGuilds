@@ -7,6 +7,12 @@ import net.lumalyte.lg.domain.gold.GuildGoldResult
 import net.lumalyte.lg.domain.entities.BankDepositXpQuote
 import java.util.UUID
 
+data class PendingGuildGoldDebit(
+    val record: GuildGoldOperationRecord,
+    val payoutConfirmed: Boolean,
+    val createdAtEpochMs: Long,
+)
+
 interface GuildGoldRepository {
     /** Persist permission to start an external effect; false means do not call the provider. */
     fun beginExternal(transactionId: UUID, purpose: String): Boolean
@@ -14,6 +20,13 @@ interface GuildGoldRepository {
     fun reconcileUnstarted(createdBeforeEpochMs: Long): Int
     fun confirmedCredits(): List<GuildGoldOperationRecord>
     fun pendingPhysicalCredits(): List<GuildGoldOperationRecord>
+    /**
+     * Debited withdrawals whose payout is known (REQ-316): confirmed ones of any age, and ones that never started or
+     * had no effect once they are older than [createdBeforeEpochMs]. A payout with an unknown outcome is left out.
+     */
+    fun settleableDebits(createdBeforeEpochMs: Long): List<PendingGuildGoldDebit>
+    /** Rule out a payout that has not started, so it can be refunded; false when it may have started. */
+    fun cancelUnstartedPayout(transactionId: UUID): Boolean
     fun recoverConfirmedCredit(transactionId: UUID, capacity: Long): GuildGoldResult
     /** Reverse only a held external credit; retain the guard until item restoration is confirmed. */
     fun reverseExternalCredit(transactionId: UUID): Boolean

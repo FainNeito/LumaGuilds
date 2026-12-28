@@ -1127,3 +1127,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-315
 **Conditional.** GIVEN a player pays or deposits physical gold, THE SYSTEM SHALL count and take only plain items of the currency material and its compressed block, and the vote reward gold whose only addition is a hidden Unbreaking I. It SHALL leave every other item with a name, lore, model, custom data or enchantment with the player. (Fain approved the fix, 2026-12-28.)
+
+### REQ-316
+**Event-driven.** WHEN the periodic guild gold recovery finds a withdrawal whose debit was saved but which never finished, THE SYSTEM SHALL complete it if its payout is recorded as done, and SHALL refund the full debit including the fee, once, if the payout is recorded as not started or without effect and the withdrawal is at least 5 minutes old. If the payout started but its outcome is unknown, THE SYSTEM SHALL change nothing and keep the guild's deposits and withdrawals held for administrator review. WHEN a withdrawal is paid out as items, THE SYSTEM SHALL save the player before recording the payout. (Fain approved the fix, 2026-12-28.)

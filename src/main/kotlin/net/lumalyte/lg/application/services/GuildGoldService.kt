@@ -47,6 +47,10 @@ class GuildGoldService(
     private val rewardPurchasesEnabled: () -> Boolean = { true },
     private val depositXpQuote: ((UUID) -> BankDepositXpQuote)? = null,
 ) {
+    private companion object {
+        const val NO_PERIOD = -1L
+    }
+
     private val logger = LoggerFactory.getLogger(GuildGoldService::class.java)
     constructor(
         repository: GuildGoldRepository,
@@ -104,7 +108,35 @@ class GuildGoldService(
             if (repository.isFrozen(guildId) || additionalFrozen(guildId)) continue
             if (repository.recoverConfirmedCredit(record.mutation.transactionId, capacity(guildId)) is GuildGoldResult.Applied) resolved++
         }
-        return resolved
+        return resolved + settleInterruptedWithdrawals(createdBeforeEpochMs)
+    }
+
+    /** REQ-316: finish withdrawals that were paid out and refund ones that provably were not. */
+    private fun settleInterruptedWithdrawals(createdBeforeEpochMs: Long): Int =
+        repository.settleableDebits(createdBeforeEpochMs).count { debit ->
+            val mutation = debit.record.mutation
+            if (repository.isFrozen(mutation.guildId) || additionalFrozen(mutation.guildId)) return@count false
+            val settled = if (debit.payoutConfirmed) repository.completeExternal(mutation.transactionId)
+                else refundUnpaidWithdrawal(mutation, debit.createdAtEpochMs)
+            if (settled) logger.info("Recovered interrupted withdrawal {} of guild {}: {}", mutation.transactionId,
+                mutation.guildId, if (debit.payoutConfirmed) "payout was complete" else "refunded, it was never paid out")
+            settled
+        }
+
+    private fun refundUnpaidWithdrawal(mutation: GuildGoldMutation, createdAtEpochMs: Long): Boolean {
+        val total = exactAdd(mutation.amount, mutation.fee) ?: return false
+        if (!repository.cancelUnstartedPayout(mutation.transactionId)) return false
+        val refund = GuildGoldMutation(
+            compensationId(mutation.transactionId), mutation.guildId, mutation.actorId,
+            GuildGoldRoute.SYSTEM, GuildGoldDirection.CREDIT, total, 0,
+            "Refund interrupted withdrawal ${mutation.transactionId}"
+        )
+        // Usage of an earlier period no longer limits anyone, so only the current one is given back.
+        val currentPeriod = periodStartProvider()
+        val period = if (createdAtEpochMs >= currentPeriod) currentPeriod else NO_PERIOD
+        // The gold was the guild's already, so interest or rewards added in the meantime must not block its return.
+        return repository.compensateDebit(mutation.transactionId, refund, Long.MAX_VALUE, period,
+            "Recovery: withdrawal was never paid out") is GuildGoldResult.Applied
     }
 
     /** Preflight a future system payout; live balance, capacity and freeze are checked at execution. */

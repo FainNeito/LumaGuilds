@@ -28,6 +28,8 @@ class BukkitPhysicalGoldAdapter(
         require(blockValue > 0)
     }
 
+    private val logger = org.slf4j.LoggerFactory.getLogger(BukkitPhysicalGoldAdapter::class.java)
+
     private data class DepositWindow(val inventory: Inventory, val excludedSlots: Set<Int>)
     private val depositWindows = mutableMapOf<UUID, DepositWindow>()
 
@@ -140,10 +142,20 @@ class BukkitPhysicalGoldAdapter(
         return try {
             val overflow = player.inventory.addItem(*stacks.toTypedArray()).values
             if (overflow.isNotEmpty()) overflowDelivery(player, overflow)
+            saveDelivered(player, transactionId)
             ExternalTransferResult.Applied
         } catch (error: Exception) {
             delivered.remove(transactionId)
             ExternalTransferResult.Failed(error.message ?: "physical delivery failed")
+        }
+    }
+
+    /** Keeps the paid out gold if the server stops before the next autosave. The payout stands even if this fails. */
+    private fun saveDelivered(player: Player, transactionId: UUID) {
+        try {
+            player.saveData()
+        } catch (error: Exception) {
+            logger.warn("Could not save player {} after withdrawal {}", player.uniqueId, transactionId, error)
         }
     }
 
