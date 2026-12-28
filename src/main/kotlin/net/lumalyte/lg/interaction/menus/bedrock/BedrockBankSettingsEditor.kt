@@ -7,6 +7,7 @@ import java.util.UUID
 /** Applies validated, authorized Bedrock form values without discarding unrelated bank settings. */
 class BedrockBankSettingsEditor(
     private val repository: BankSettingsRepository,
+    private val maxInterestRate: () -> Double = { BankSettings.MAX_INTEREST_RATE },
     private val canManageSettings: (UUID) -> Boolean = { false }
 ) {
     fun saveBudgets(guildId: UUID, monthly: String, weekly: String, daily: String): Boolean {
@@ -32,27 +33,23 @@ class BedrockBankSettingsEditor(
         interestPercent: String
     ): Boolean {
         if (!canManageSettings(guildId)) return false
-        val percent = interestPercent.trim().toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it in 0.0..BankSettings.MAX_INTEREST_RATE * 100.0 }
-            ?: return false
+        val interestRate = interestPercent.toInterestRate() ?: return false
         val current = repository.getByGuildId(guildId) ?: BankSettings(guildId)
         return repository.upsert(
             current.copy(
                 scheduledDepositsEnabled = scheduledDeposits,
                 autoRewardsEnabled = autoRewards,
                 recurringPaymentsEnabled = recurringPayments,
-                interestRate = percent / 100.0
+                interestRate = interestRate
             )
         )
     }
 
     fun saveInterestRate(guildId: UUID, interestPercent: String): Boolean {
         if (!canManageSettings(guildId)) return false
-        val percent = interestPercent.trim().toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it in 0.0..BankSettings.MAX_INTEREST_RATE * 100.0 }
-            ?: return false
+        val interestRate = interestPercent.toInterestRate() ?: return false
         val current = repository.getByGuildId(guildId) ?: BankSettings(guildId)
-        return repository.upsert(current.copy(interestRate = percent / 100.0))
+        return repository.upsert(current.copy(interestRate = interestRate))
     }
 
     fun saveSecurity(guildId: UUID, dualAuthThreshold: String): Boolean {
@@ -67,6 +64,9 @@ class BedrockBankSettingsEditor(
         val current = repository.getByGuildId(guildId) ?: BankSettings(guildId)
         return repository.upsert(current.copy(scheduledDepositsEnabled = enabled))
     }
+
+    private fun String.toInterestRate(): Double? =
+        trim().toDoubleOrNull()?.let { BankSettings.interestRateToSave(it / 100.0, maxInterestRate()) }
 
     private fun String.toNonnegativeInt(): Int? = trim().toIntOrNull()?.takeIf { it >= 0 }
 }

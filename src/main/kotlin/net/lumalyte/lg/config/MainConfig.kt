@@ -1,5 +1,6 @@
 package net.lumalyte.lg.config
 
+import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.domain.values.CapPeriod
 import net.lumalyte.lg.domain.values.ExperiencePolicy
 import net.lumalyte.lg.domain.values.ExperienceSource
@@ -258,7 +259,15 @@ data class BankConfig(
     var auditLogRetentionDays: Int = 30,
     var suspiciousTransactionThreshold: Int = 50000,
     var autoLockSuspiciousAccounts: Boolean = false
-)
+) {
+    /** Highest interest fraction a guild gets per compound period: the configured rate, never above the hard limit (REQ-317). */
+    fun maxGuildInterestRate(): Double =
+        if (interestRatePercent.isFinite()) interestRatePercent.coerceIn(0.0, BankSettings.MAX_INTEREST_RATE) else 0.0
+
+    /** Interest fraction a guild with [savedRate] is shown and paid. */
+    fun guildInterestRate(savedRate: Double): Double =
+        if (savedRate.isFinite()) savedRate.coerceIn(0.0, maxGuildInterestRate()) else 0.0
+}
 
 data class VaultConfig(
     // Bank Mode Selection

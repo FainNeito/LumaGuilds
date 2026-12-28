@@ -478,7 +478,9 @@ bank:
   max_withdrawal_fee: 2000      # Maximum fee for withdrawals
   
   # Interest and Growth
-  interest_rate_percent: 0.005   # 0.5% interest per compound period
+  # Highest interest a guild gets per compound period, as a fraction: 0.005 = 0.5%. At most 0.02 (2%).
+  # Guilds can pick a lower rate in their bank menu. 0 turns interest off.
+  interest_rate_percent: 0.005
   interest_compound_period_hours: 24  # Interest calculated every 24 hours
   max_bank_balance: 1000000
   

@@ -3,6 +3,7 @@ package net.lumalyte.lg.application.services
 import net.lumalyte.lg.application.persistence.BankRepository
 import net.lumalyte.lg.application.persistence.BankSettingsRepository
 import net.lumalyte.lg.application.persistence.GuildRepository
+import net.lumalyte.lg.config.BankConfig
 import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.domain.entities.Guild
 import org.slf4j.LoggerFactory
@@ -13,7 +14,7 @@ import java.util.UUID
 /**
  * Scheduled bank automation (REQ-009):
  * - interest accrual per `bank.interest_rate_percent` / `bank.interest_compound_period_hours`
- *   (per-guild [BankSettings.interestRate] overrides the global rate, up to [BankSettings.MAX_INTEREST_RATE])
+ *   (a guild can choose a lower [BankSettings.interestRate], never a higher one than configured)
  * - audit-log retention pruning per `bank.audit_log_retention_days`
  *
  * Driven by [net.lumalyte.lg.infrastructure.services.BankInterestScheduler].
@@ -38,13 +39,12 @@ class BankAutomationService(
      */
     fun accrueInterest(): Int {
         val config = configService.loadConfig()
-        val periodHours = config.bank.interestCompoundPeriodHours.toLong()
         val now = Instant.now()
         var credited = 0
 
         for (guild in guildRepository.getAll()) {
             try {
-                credited += accrueForGuild(guild, periodHours, now)
+                credited += accrueForGuild(guild, config.bank, now)
             } catch (e: Exception) {
                 logger.error("Failed to accrue interest for guild ${guild.id}", e)
             }
@@ -52,7 +52,8 @@ class BankAutomationService(
         return credited
     }
 
-    private fun accrueForGuild(guild: Guild, periodHours: Long, now: Instant): Int {
+    private fun accrueForGuild(guild: Guild, bankConfig: BankConfig, now: Instant): Int {
+        val periodHours = bankConfig.interestCompoundPeriodHours.toLong()
         val settings = bankSettingsRepository.getByGuildId(guild.id)
 
         // Never accrued (or fresh row): start the clock now — no retroactive interest.
@@ -75,9 +76,9 @@ class BankAutomationService(
             return 0 // Period not yet elapsed
         }
 
-        // REQ-312: rows saved before the cap existed may still hold a higher rate.
-        val rate = settings.interestRate.coerceAtMost(BankSettings.MAX_INTEREST_RATE)
-        if (periodHours <= 0 || !rate.isFinite() || rate < 0) return 0
+        // REQ-317: every row was created with 2%, so the configured rate has to limit the saved one.
+        val rate = bankConfig.guildInterestRate(settings.interestRate)
+        if (periodHours <= 0) return 0
         var cursor = lastAccrual
         var credited = 0
         repeat(maxCatchUpPeriods) {

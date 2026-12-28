@@ -4498,7 +4498,7 @@ menu:
         audit: "Audit retention: <days> days"
         scheduler: "Scheduler: periodic (5 min checks)"
     feedback:
-      interest_prompt: "<yellow>Type the interest rate as a decimal (e.g. 0.02 = 2% per compound period). Type 'cancel' to abort."
+      interest_prompt: "<yellow>Type the interest rate as a decimal (e.g. 0.005 = 0.5% per compound period). Type 'cancel' to abort."
       saved: "<green>Automation settings saved!"
       save_failed: "<red>Failed to save automation settings."
       invalid_interest: "<red>Invalid interest rate. Enter a decimal between 0 and <max> (<max> = <max_percent>%)."
