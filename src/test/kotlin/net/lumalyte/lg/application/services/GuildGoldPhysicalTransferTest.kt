@@ -212,6 +212,86 @@ class GuildGoldPhysicalTransferTest {
         assertEquals(100, sqlRepository.getDailyWithdrawn(guildId, periodStart))
     }
 
+    /** A server that stops at the given point: everything after it never runs. */
+    private fun stoppingBefore(step: String) = object : GuildGoldRepository by sqlRepository {
+        override fun beginExternal(transactionId: UUID, purpose: String): Boolean {
+            check(step != "payout") { "Server stopped" }
+            return sqlRepository.beginExternal(transactionId, purpose)
+        }
+        override fun recordExternalOutcome(transactionId: UUID, applied: Boolean): Boolean {
+            check(step != "outcome") { "Server stopped" }
+            return sqlRepository.recordExternalOutcome(transactionId, applied)
+        }
+        override fun completeExternal(transactionId: UUID): Boolean {
+            check(step != "completion") { "Server stopped" }
+            return sqlRepository.completeExternal(transactionId)
+        }
+        override fun compensateDebit(originalTransactionId: UUID, compensation: GuildGoldMutation, capacity: Long,
+            periodStartEpochMs: Long, details: String): GuildGoldResult {
+            check(step != "refund") { "Server stopped" }
+            return sqlRepository.compensateDebit(originalTransactionId, compensation, capacity, periodStartEpochMs, details)
+        }
+    }
+
+    private fun interruptWithdrawal(step: String): PhysicalGoldRequest {
+        service(sqlRepository).creditSystem(UUID.randomUUID(), guildId, playerId, 500, GuildGoldRoute.SYSTEM, "seed")
+        val request = request(amount = 100)
+        runCatching { service(stoppingBefore(step)).withdrawPhysical(request) }
+        assertEquals(398, sqlRepository.getBalance(guildId))
+        assertEquals(net.lumalyte.lg.domain.gold.GuildGoldOperationStatus.BALANCE_APPLIED,
+            sqlRepository.findOperation(request.transactionId)?.status)
+        assertTrue(service(sqlRepository).depositPhysical(request(amount = 10)) is GuildGoldResult.Failed)
+        return request
+    }
+
+    @Test
+    fun `withdrawal stopped after its payout is completed without paying again (REQ-316)`() {
+        val request = interruptWithdrawal("completion")
+        val restarted = service(sqlRepository)
+
+        assertEquals(1, restarted.reconcilePending(0))
+        assertEquals(0, restarted.reconcilePending(Long.MAX_VALUE))
+
+        assertEquals(net.lumalyte.lg.domain.gold.GuildGoldOperationStatus.APPLIED,
+            sqlRepository.findOperation(request.transactionId)?.status)
+        assertEquals(398, restarted.balance(guildId))
+        assertEquals(listOf(100L), physical.deliveredValues)
+        assertTrue(restarted.depositPhysical(request(amount = 10)) is GuildGoldResult.Applied)
+    }
+
+    @Test
+    fun `withdrawal stopped before its payout is refunded once with its fee and daily allowance (REQ-316)`() {
+        for (step in listOf("payout", "refund")) {
+            tearDown(); tempDir.toFile().walkBottomUp().filter { it.isFile }.forEach { it.delete() }; setUp()
+            physical.failDelivery = step == "refund"
+            val request = interruptWithdrawal(step)
+            val restarted = service(sqlRepository, capacity = 450)
+
+            assertEquals(0, restarted.reconcilePending(0), "$step: a recent withdrawal may still be running")
+            assertEquals(1, restarted.reconcilePending(Long.MAX_VALUE), step)
+            assertEquals(0, restarted.reconcilePending(Long.MAX_VALUE), step)
+
+            assertEquals(net.lumalyte.lg.domain.gold.GuildGoldOperationStatus.COMPENSATED,
+                sqlRepository.findOperation(request.transactionId)?.status, step)
+            assertEquals(500, restarted.balance(guildId), step)
+            assertEquals(0, sqlRepository.getDailyWithdrawn(guildId, periodStart), step)
+            assertEquals(emptyList<Long>(), physical.deliveredValues, step)
+            assertEquals(false, sqlRepository.beginExternal(request.transactionId, "WITHDRAWAL"), step)
+        }
+    }
+
+    @Test
+    fun `withdrawal with an unknown payout stays held (REQ-316)`() {
+        val request = interruptWithdrawal("outcome")
+        val restarted = service(sqlRepository)
+
+        assertEquals(0, restarted.reconcilePending(Long.MAX_VALUE))
+
+        assertEquals(net.lumalyte.lg.domain.gold.GuildGoldOperationStatus.BALANCE_APPLIED,
+            sqlRepository.findOperation(request.transactionId)?.status)
+        assertEquals(398, restarted.balance(guildId))
+    }
+
     private fun service(
         repository: GuildGoldRepository,
         capacity: Long = 100_000,

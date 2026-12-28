@@ -8,8 +8,22 @@ that no debit occurred or that the entire debit, including fees, was restored an
 
 A pending row without either terminal marker blocks further withdrawals for that
 guild, including after restart. Java and Bedrock menus show the transaction ID and
-tell the player not to retry. Deposits remain available. These three journal actions
+tell the player not to retry. These three journal actions
 are intentionally excluded from ordinary audit retention; do not prune them manually.
+
+## Automatic recovery (REQ-316)
+
+Withdrawals are journaled in `guild_gold_operations`, and the payout step in `guild_gold_external_attempts`.
+An unfinished withdrawal (`BALANCE_APPLIED`) holds both withdrawals and deposits of that guild. The recovery task
+settles it when the payout step proves what happened:
+
+| Payout `phase` | Meaning | Recovery |
+| --- | --- | --- |
+| `CONFIRMED` | The player was paid | Marked as finished |
+| `READY`, `NO_EFFECT` | The player was never paid | Refunded with its fee once it is 5 minutes old |
+| `STARTED` | Unknown | Stays held for an administrator |
+
+Frozen guilds are skipped until they are unfrozen.
 
 ## Administrator reconciliation
 

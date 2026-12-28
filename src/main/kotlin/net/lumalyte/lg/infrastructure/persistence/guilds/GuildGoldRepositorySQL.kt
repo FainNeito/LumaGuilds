@@ -2,6 +2,7 @@ package net.lumalyte.lg.infrastructure.persistence.guilds
 
 import co.aikar.idb.Database
 import net.lumalyte.lg.application.persistence.GuildGoldRepository
+import net.lumalyte.lg.application.persistence.PendingGuildGoldDebit
 import net.lumalyte.lg.domain.entities.BankDepositXpQuote
 import net.lumalyte.lg.domain.gold.GuildGoldDirection
 import net.lumalyte.lg.domain.gold.GuildGoldMutation
@@ -271,6 +272,32 @@ class GuildGoldRepositorySQL(
                 "AND e.purpose IN ('DEPOSIT', 'ADMISSION')").use { rows ->
                 buildList { while (rows.next()) add(rows.toOperation()) }
             }
+        }
+    }
+
+    override fun settleableDebits(createdBeforeEpochMs: Long): List<PendingGuildGoldDebit> =
+        storage.connection.connection.use { connection ->
+            connection.prepareStatement("SELECT o.*, e.phase AS payout_phase FROM guild_gold_operations o " +
+                "JOIN guild_gold_external_attempts e ON e.transaction_id = o.transaction_id " +
+                "WHERE o.direction = 'DEBIT' AND o.status = 'BALANCE_APPLIED' " +
+                "AND o.route IN ('PERSONAL_ACCOUNT', 'PHYSICAL_ITEM') " +
+                "AND (e.phase = 'CONFIRMED' OR (e.phase IN ('READY', 'NO_EFFECT') AND o.created_at <= ?))").use { statement ->
+                statement.setLong(1, createdBeforeEpochMs)
+                statement.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) add(PendingGuildGoldDebit(
+                            rows.toOperation(), rows.getString("payout_phase") == "CONFIRMED", rows.getLong("created_at")))
+                    }
+                }
+            }
+        }
+
+    override fun cancelUnstartedPayout(transactionId: UUID): Boolean = storage.connection.connection.use { connection ->
+        // beginExternal only starts a READY attempt, so this update and a payout exclude each other.
+        connection.prepareStatement("UPDATE guild_gold_external_attempts SET phase = 'NO_EFFECT' " +
+            "WHERE transaction_id = ? AND phase IN ('READY', 'NO_EFFECT')").use { statement ->
+            statement.setString(1, transactionId.toString())
+            statement.executeUpdate() == 1
         }
     }
 
