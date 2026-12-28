@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Vaults and block explosions
+
+- A guild vault chest destroyed by a bed or respawn anchor explosion is now unplaced like one destroyed by TNT, so the
+  guild can place it again right away. Stored items follow `drop_items_on_explosion` as before.
+
 ### Bank settings and disbanding are protected
 
 - Changing the bank's interest rate, budget or security settings in the Java menus now needs Manage Bank Settings, as it

@@ -1121,3 +1121,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-313
 **Conditional.** GIVEN a player disbands a guild through any menu or command, THE SYSTEM SHALL refuse unless the player is the guild's owner or staff with the admin override on, whatever permissions their rank has. (Fain approved the fix, 2026-12-28.)
+
+### REQ-314
+**Event-driven.** WHEN an explosion of any kind (TNT, creeper, bed, respawn anchor) destroys a guild vault chest, THE SYSTEM SHALL remove the vault the same way: mark it as unplaced, remove its hologram, tell the guild's online members, and keep or drop the stored items as `vault.drop_items_on_explosion` says. (Fain approved the fix, 2026-12-28.)
