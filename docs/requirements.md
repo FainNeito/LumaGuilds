@@ -1112,3 +1112,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-310
 **Event-driven.** WHEN the website requests `GET /api/community/guild-directory` with the web API bearer token, THE SYSTEM SHALL list each guild's ranks from highest to lowest (visible name without color codes, priority, and the UUIDs of the members holding it), including ranks nobody holds. It SHALL leave out a member whose rank no longer exists, SHALL send no ranks for a guild whose ranks can't be read or whose roster is over 200 while still serving the rest of the directory, and SHALL never add ranks to the public leaderboard.
+
+### REQ-311
+**Event-driven.** WHEN the website requests `GET /api/community/guild-directory` with the web API bearer token, THE SYSTEM SHALL send the current name of each listed guild member it knows, keyed by player UUID. It SHALL read at most 100 names per capture, new members first, SHALL reuse a name for 10 minutes and keep the last known name when a read fails, SHALL leave out a member whose name it does not know, and SHALL never add names to the public leaderboard. (Decision: Fain, 2026-12-28, names of guild members are public on the website.)

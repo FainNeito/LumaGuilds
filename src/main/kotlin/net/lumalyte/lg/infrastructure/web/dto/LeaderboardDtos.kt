@@ -40,7 +40,9 @@ data class GuildLeaderboardEntryDto(
     // Only the authenticated directory supplies the roster; public leaderboard responses omit it.
     val memberUuids: List<String>? = null,
     // Directory only, like the roster. Null when the ranks could not be read.
-    val memberRanks: List<GuildRankMembersDto>? = null
+    val memberRanks: List<GuildRankMembersDto>? = null,
+    // Directory only. Player UUID to current name; a member whose name is not known yet is left out.
+    val memberNames: Map<String, String>? = null
 )
 
 /** One guild rank, highest first, and the members who hold it. */

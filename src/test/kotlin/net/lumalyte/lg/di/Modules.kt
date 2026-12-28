@@ -1124,7 +1124,8 @@ fun progressionModule() = module {
             bankService = get(),
             rewardOwnershipRepository = get(),
             seasonalElo = get(),
-            config = get<ConfigService>().loadConfig().webApi
+            config = get<ConfigService>().loadConfig().webApi,
+            playerName = { org.bukkit.Bukkit.getOfflinePlayer(it).name }
         )
     }
     single {
