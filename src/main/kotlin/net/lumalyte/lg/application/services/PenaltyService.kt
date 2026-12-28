@@ -101,7 +101,7 @@ class PenaltyService(
 
     fun applyDisband(guild: Guild, actorUuid: UUID, actorName: String): PenaltyResult {
         // Admin-triggered disband: use the system UUID so the permission check in
-        // GuildService.disbandGuild (which requires MANAGE_RANKS in the target guild)
+        // GuildService.disbandGuild (which requires being the guild's owner)
         // doesn't reject the admin who is opening the penalty menu.
         val systemUuid = UUID.fromString("00000000-0000-0000-0000-000000000000")
         val success = guildService.disbandGuild(guild.id, systemUuid)

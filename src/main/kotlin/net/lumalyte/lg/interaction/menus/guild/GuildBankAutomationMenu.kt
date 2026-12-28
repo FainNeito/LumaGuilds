@@ -23,6 +23,7 @@ import net.lumalyte.lg.application.services.BankAutomationService
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.listeners.ChatInputHandler
 import net.lumalyte.lg.interaction.listeners.ChatInputListener
 import net.lumalyte.lg.interaction.menus.Menu
@@ -48,6 +49,7 @@ class GuildBankAutomationMenu(
     private val bankSettingsRepository: BankSettingsRepository by services.bankSettingsRepository
     private val bankAutomationService: BankAutomationService by services.bankAutomationService
     private val configService: net.lumalyte.lg.application.services.ConfigService by services.configService
+    private val guildService: net.lumalyte.lg.application.services.GuildService by services.guildService
     private val chatInputListener: ChatInputListener by services.chatInputListener
     private val lang: LangService by services.langService
     private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by services.menuFactory
@@ -64,7 +66,7 @@ class GuildBankAutomationMenu(
     private var scheduledDepositsEnabled: Boolean = false
     private var autoRewardsEnabled: Boolean = true
     private var recurringPaymentsEnabled: Boolean = false
-    private var interestRate: Double = 0.02 // 2% per compound period (fraction)
+    private var interestRate: Double = BankSettings.MAX_INTEREST_RATE // fraction per compound period
 
     // Active input mode for chat-based configuration
     private var inputMode: String? = null
@@ -111,7 +113,7 @@ class GuildBankAutomationMenu(
         scheduledDepositsEnabled = settings.scheduledDepositsEnabled
         autoRewardsEnabled = settings.autoRewardsEnabled
         recurringPaymentsEnabled = settings.recurringPaymentsEnabled
-        interestRate = settings.interestRate
+        interestRate = settings.interestRate.coerceAtMost(BankSettings.MAX_INTEREST_RATE)
     }
 
     /**
@@ -439,6 +441,10 @@ class GuildBankAutomationMenu(
      * Save automation settings (REQ-010): persists all knobs per guild.
      */
     private fun saveAutomationSettings() {
+        if (!guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_BANK_SETTINGS)) {
+            player.sendMessage(lang.msg("bedrock.bank.management.no_permission"))
+            return
+        }
         val current = bankSettingsRepository.getByGuildId(guild.id) ?: BankSettings(guild.id)
         val updated = current.copy(interestRate = interestRate)
         val saved = bankSettingsRepository.upsert(updated)
@@ -454,8 +460,12 @@ class GuildBankAutomationMenu(
         when (inputMode) {
             "interestRate" -> {
                 val rate = input.trim().toDoubleOrNull()
-                if (rate == null || rate < 0.0 || rate > 1.0) {
-                    player.sendMessage(lang.msg("menu.bank_automation.feedback.invalid_interest"))
+                if (rate == null || !rate.isFinite() || rate < 0.0 || rate > BankSettings.MAX_INTEREST_RATE) {
+                    player.sendMessage(lang.msg(
+                        "menu.bank_automation.feedback.invalid_interest",
+                        "max" to BankSettings.MAX_INTEREST_RATE,
+                        "max_percent" to String.format("%.0f", BankSettings.MAX_INTEREST_RATE * 100),
+                    ))
                 } else {
                     interestRate = rate
                     player.sendMessage(lang.msg("menu.bank_automation.feedback.interest_set", "rate" to String.format("%.2f", rate * 100)))

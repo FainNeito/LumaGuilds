@@ -13,10 +13,15 @@ data class BankSettings(
     var scheduledDepositsEnabled: Boolean = false,
     var autoRewardsEnabled: Boolean = true,
     var recurringPaymentsEnabled: Boolean = false,
-    var interestRate: Double = 0.02, // fraction (0.02 = 2%) per compound period
+    var interestRate: Double = MAX_INTEREST_RATE, // fraction (0.02 = 2%) per compound period
     var dualAuthThreshold: Int = 1000,
     var monthlyBudget: Int = 10000,
     var weeklyBudget: Int = 2500,
     var dailyBudget: Int = 500,
     var lastInterestAccrual: Long = 0L // epoch millis; 0 = never accrued
-)
+) {
+    companion object {
+        /** Highest interest a guild can choose or be paid per compound period (REQ-312); interest is newly made gold. */
+        const val MAX_INTEREST_RATE = 0.02
+    }
+}

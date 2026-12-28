@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Bank settings and disbanding are protected
+
+- Changing the bank's interest rate, budget or security settings in the Java menus now needs Manage Bank Settings, as it
+  already did on Bedrock. Interest is limited to 2% per period, also for guilds that saved a higher rate earlier.
+- Only the guild owner can disband a guild from the menus, as `/guild disband` already required.
+
 ### Menus no longer swallow items
 
 - Dragging a stack across empty slots in a menu, which lost the items when the menu closed, is now blocked. The same

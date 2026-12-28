@@ -43,13 +43,13 @@ class BedrockBankSettingsEditorTest {
         val repository = RecordingRepository(BankSettings(guildId, monthlyBudget = 42000))
         val editor = BedrockBankSettingsEditor(repository) { true }
 
-        val result = editor.saveAutomation(guildId, true, false, true, "2.5")
+        val result = editor.saveAutomation(guildId, true, false, true, "1.5")
 
         assertTrue(result)
         assertTrue(repository.saved?.scheduledDepositsEnabled == true)
         assertFalse(repository.saved?.autoRewardsEnabled == true)
         assertTrue(repository.saved?.recurringPaymentsEnabled == true)
-        assertEquals(0.025, repository.saved?.interestRate)
+        assertEquals(0.015, repository.saved?.interestRate)
         assertEquals(42000, repository.saved?.monthlyBudget)
     }
 
@@ -66,11 +66,23 @@ class BedrockBankSettingsEditorTest {
         )
         val editor = BedrockBankSettingsEditor(repository) { true }
 
-        assertTrue(editor.saveInterestRate(guildId, "2.5"))
-        assertEquals(0.025, repository.saved?.interestRate)
+        assertTrue(editor.saveInterestRate(guildId, "1.5"))
+        assertEquals(0.015, repository.saved?.interestRate)
         assertTrue(repository.saved?.scheduledDepositsEnabled == true)
         assertFalse(repository.saved?.autoRewardsEnabled == true)
         assertTrue(repository.saved?.recurringPaymentsEnabled == true)
+    }
+
+    @Test
+    fun `interest above the maximum is rejected without writing`() {
+        val repository = RecordingRepository(BankSettings(guildId))
+        val editor = BedrockBankSettingsEditor(repository) { true }
+
+        assertFalse(editor.saveInterestRate(guildId, "2.1"))
+        assertFalse(editor.saveInterestRate(guildId, "100"))
+        assertFalse(editor.saveAutomation(guildId, true, true, true, "100"))
+        assertEquals(null, repository.saved)
+        assertTrue(editor.saveInterestRate(guildId, "2"))
     }
 
     @Test
@@ -101,8 +113,8 @@ class BedrockBankSettingsEditorTest {
 
         assertFalse(editor.saveAutoDeposit(guildId, true))
         assertFalse(editor.saveBudgets(guildId, "100", "50", "25"))
-        assertFalse(editor.saveAutomation(guildId, true, true, true, "2.5"))
-        assertFalse(editor.saveInterestRate(guildId, "2.5"))
+        assertFalse(editor.saveAutomation(guildId, true, true, true, "1.5"))
+        assertFalse(editor.saveInterestRate(guildId, "1.5"))
         assertFalse(editor.saveSecurity(guildId, "2500"))
         assertEquals(null, repository.saved)
     }

@@ -80,7 +80,7 @@ class BankAutomationServiceTest {
         val guild = Guild(id = guildId, name = "Guild", createdAt = Instant.now().minus(48, ChronoUnit.HOURS))
         val settings = BankSettings(
             guildId = guildId,
-            interestRate = 0.10,
+            interestRate = 0.01,
             lastInterestAccrual = Instant.now().minus(24, ChronoUnit.HOURS).toEpochMilli()
         )
         every { guildRepository.getAll() } returns setOf(guild)
@@ -91,7 +91,27 @@ class BankAutomationServiceTest {
 
         service().accrueInterest()
 
-        verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.10) }
+        verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.01) }
+    }
+
+    @Test
+    fun `a saved rate above the maximum is paid at the maximum`() {
+        val guildId = UUID.randomUUID()
+        val guild = Guild(id = guildId, name = "Guild", createdAt = Instant.now().minus(48, ChronoUnit.HOURS))
+        val settings = BankSettings(
+            guildId = guildId,
+            interestRate = 1.0,
+            lastInterestAccrual = Instant.now().minus(24, ChronoUnit.HOURS).toEpochMilli()
+        )
+        every { guildRepository.getAll() } returns setOf(guild)
+        every { settingsRepository.getByGuildId(guildId) } returns settings
+        every { settingsRepository.upsert(any()) } returns true
+        every { configService.loadConfig() } returns config()
+
+        service().accrueInterest()
+
+        verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.02) }
+        verify(exactly = 0) { bankService.creditInterest(guildId, any(), 1.0) }
     }
 
     @Test

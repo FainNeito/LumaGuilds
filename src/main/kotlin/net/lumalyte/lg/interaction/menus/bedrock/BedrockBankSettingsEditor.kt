@@ -33,7 +33,7 @@ class BedrockBankSettingsEditor(
     ): Boolean {
         if (!canManageSettings(guildId)) return false
         val percent = interestPercent.trim().toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it in 0.0..100.0 }
+            ?.takeIf { it.isFinite() && it in 0.0..BankSettings.MAX_INTEREST_RATE * 100.0 }
             ?: return false
         val current = repository.getByGuildId(guildId) ?: BankSettings(guildId)
         return repository.upsert(
@@ -49,7 +49,7 @@ class BedrockBankSettingsEditor(
     fun saveInterestRate(guildId: UUID, interestPercent: String): Boolean {
         if (!canManageSettings(guildId)) return false
         val percent = interestPercent.trim().toDoubleOrNull()
-            ?.takeIf { it.isFinite() && it in 0.0..100.0 }
+            ?.takeIf { it.isFinite() && it in 0.0..BankSettings.MAX_INTEREST_RATE * 100.0 }
             ?: return false
         val current = repository.getByGuildId(guildId) ?: BankSettings(guildId)
         return repository.upsert(current.copy(interestRate = percent / 100.0))

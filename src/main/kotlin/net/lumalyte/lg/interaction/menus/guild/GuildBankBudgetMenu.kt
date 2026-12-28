@@ -16,6 +16,7 @@ import net.lumalyte.lg.application.persistence.BankSettingsRepository
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.listeners.ChatInputHandler
 import net.lumalyte.lg.interaction.listeners.ChatInputListener
 import net.lumalyte.lg.interaction.menus.Menu
@@ -42,6 +43,7 @@ class GuildBankBudgetMenu(
 
     private val bankService: BankService by services.bankService
     private val bankSettingsRepository: BankSettingsRepository by services.bankSettingsRepository
+    private val guildService: net.lumalyte.lg.application.services.GuildService by services.guildService
     private val chatInputListener: ChatInputListener by services.chatInputListener
     private val lang: LangService by services.langService
     private val menuFactory: net.lumalyte.lg.interaction.menus.MenuFactory by services.menuFactory
@@ -399,6 +401,10 @@ class GuildBankBudgetMenu(
      * Save budget settings (REQ-011): persists all three limits per guild.
      */
     private fun saveBudgetSettings() {
+        if (!guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_BANK_SETTINGS)) {
+            player.sendMessage(lang.msg("bedrock.bank.management.no_permission"))
+            return
+        }
         val current = bankSettingsRepository.getByGuildId(guild.id) ?: BankSettings(guild.id)
         val updated = current.copy(
             monthlyBudget = monthlyBudget,

@@ -30,6 +30,9 @@ interface GuildService {
      */
     fun disbandGuild(guildId: UUID, actorId: UUID): Boolean
 
+    /** REQ-313: only the guild's owner, or staff with the admin override on, can disband it. */
+    fun canDisband(playerId: UUID, guildId: UUID): Boolean = false
+
     /**
      * Renames a guild.
      *

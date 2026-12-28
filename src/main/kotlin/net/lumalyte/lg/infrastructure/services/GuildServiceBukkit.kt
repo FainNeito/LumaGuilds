@@ -160,9 +160,9 @@ class GuildServiceBukkit(
         // System UUID for admin/console operations
         val systemUuid = UUID.fromString("00000000-0000-0000-0000-000000000000")
 
-        // Check if actor has permission to disband guild (bypass for system/admin operations)
-        if (actorId != systemUuid && !hasPermission(actorId, guildId, RankPermission.MANAGE_RANKS)) {
-            logger.warn("Player $actorId attempted to disband guild $guildId without permission")
+        // Only the owner may disband (bypass for system/admin operations)
+        if (actorId != systemUuid && !canDisband(actorId, guildId)) {
+            logger.warn("Player $actorId attempted to disband guild $guildId without being its owner")
             return false
         }
 
@@ -770,6 +770,12 @@ class GuildServiceBukkit(
     override fun isPlayerInGuild(playerId: UUID, guildId: UUID): Boolean = 
         memberRepository.isPlayerInGuild(playerId, guildId)
     
+    override fun canDisband(playerId: UUID, guildId: UUID): Boolean {
+        if (adminOverrideService.hasOverride(playerId)) return true
+        val member = memberRepository.getByPlayerAndGuild(playerId, guildId) ?: return false
+        return rankRepository.getById(member.rankId)?.priority == 0
+    }
+
     override fun hasPermission(playerId: UUID, guildId: UUID, permission: RankPermission): Boolean {
         if (adminOverrideService.hasOverride(playerId)) return true
         val member = memberRepository.getByPlayerAndGuild(playerId, guildId) ?: return false
