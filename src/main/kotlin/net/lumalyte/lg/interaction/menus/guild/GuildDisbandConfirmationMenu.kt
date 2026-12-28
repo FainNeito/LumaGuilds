@@ -36,9 +36,9 @@ class GuildDisbandConfirmationMenu(
     private val standings: net.lumalyte.lg.application.services.GuildPrestigeStandings by services.guildPrestigeStandings
 
     override fun open() {
-        // Permission pre-check before rendering the destructive button
-        // (matches the MANAGE_RANKS gate enforced by GuildService.disbandGuild)
-        if (!guildService.hasPermission(player.uniqueId, guild.id, net.lumalyte.lg.domain.entities.RankPermission.MANAGE_RANKS)) {
+        // Owner pre-check before rendering the destructive button
+        // (the same gate GuildService.disbandGuild enforces)
+        if (!guildService.canDisband(player.uniqueId, guild.id)) {
             player.sendMessage(lang.msg("menu.guild_confirmation.disband.feedback.no_permission"))
             menuNavigator.goBack()
             return

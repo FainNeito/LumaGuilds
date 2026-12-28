@@ -22,6 +22,7 @@ import net.lumalyte.lg.domain.entities.BankAudit
 import net.lumalyte.lg.domain.entities.BankSettings
 import net.lumalyte.lg.domain.entities.BankTransaction
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.interaction.listeners.ChatInputHandler
 import net.lumalyte.lg.interaction.listeners.ChatInputListener
 import net.lumalyte.lg.interaction.menus.Menu
@@ -457,6 +458,10 @@ class GuildBankSecurityMenu(
      * Note: the emergency freeze toggle saves immediately via guildService.setBankFrozen().
      */
     private fun saveSecuritySettings() {
+        if (!guildService.hasPermission(player.uniqueId, guild.id, RankPermission.MANAGE_BANK_SETTINGS)) {
+            player.sendMessage(lang.msg("bedrock.bank.management.no_permission"))
+            return
+        }
         val current = bankSettingsRepository.getByGuildId(guild.id) ?: BankSettings(guild.id)
         val updated = current.copy(dualAuthThreshold = dualAuthThreshold)
         val saved = bankSettingsRepository.upsert(updated)

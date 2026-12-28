@@ -13,7 +13,7 @@ import java.util.UUID
 /**
  * Scheduled bank automation (REQ-009):
  * - interest accrual per `bank.interest_rate_percent` / `bank.interest_compound_period_hours`
- *   (per-guild [BankSettings.interestRate] overrides the global rate when persisted)
+ *   (per-guild [BankSettings.interestRate] overrides the global rate, up to [BankSettings.MAX_INTEREST_RATE])
  * - audit-log retention pruning per `bank.audit_log_retention_days`
  *
  * Driven by [net.lumalyte.lg.infrastructure.services.BankInterestScheduler].
@@ -75,7 +75,8 @@ class BankAutomationService(
             return 0 // Period not yet elapsed
         }
 
-        val rate = settings.interestRate ?: configService.loadConfig().bank.interestRatePercent
+        // REQ-312: rows saved before the cap existed may still hold a higher rate.
+        val rate = settings.interestRate.coerceAtMost(BankSettings.MAX_INTEREST_RATE)
         if (periodHours <= 0 || !rate.isFinite() || rate < 0) return 0
         var cursor = lastAccrual
         var credited = 0

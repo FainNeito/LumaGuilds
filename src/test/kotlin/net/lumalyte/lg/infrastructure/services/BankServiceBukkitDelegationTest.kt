@@ -357,7 +357,7 @@ class BankServiceBukkitDelegationTest {
 
     @Test fun `scheduler retries failed marker without minting a second payment`() {
         gold.creditSystem(UUID.randomUUID(), guildId, actorId, 200, GuildGoldRoute.SYSTEM, "seed")
-        var settings = net.lumalyte.lg.domain.entities.BankSettings(guildId, interestRate = 0.5,
+        var settings = net.lumalyte.lg.domain.entities.BankSettings(guildId, interestRate = 0.02,
             lastInterestAccrual = java.time.Instant.now().minusSeconds(25 * 3600).toEpochMilli())
         val oldMarker = settings.lastInterestAccrual
         var allowMarker = false
@@ -375,11 +375,11 @@ class BankServiceBukkitDelegationTest {
         val config = mockk<ConfigService> { every { loadConfig() } returns net.lumalyte.lg.config.MainConfig() }
         val automation = BankAutomationService(mockk(relaxed = true), settingsRepo, guilds, bank, config)
         automation.accrueInterest()
-        assertEquals(300, gold.balance(guildId))
+        assertEquals(204, gold.balance(guildId))
         assertEquals(oldMarker, settings.lastInterestAccrual)
         allowMarker = true
         automation.accrueInterest()
-        assertEquals(300, gold.balance(guildId))
+        assertEquals(204, gold.balance(guildId))
         assertTrue(settings.lastInterestAccrual > oldMarker)
     }
 }

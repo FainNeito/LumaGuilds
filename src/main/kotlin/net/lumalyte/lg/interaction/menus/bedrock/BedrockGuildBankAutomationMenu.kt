@@ -34,6 +34,8 @@ class BedrockGuildBankAutomationMenu(
     private val lang: LangService by services.langService
     private val plugin: Plugin by services.plugin
 
+    private val maxInterestPercent = String.format("%.0f", BankSettings.MAX_INTEREST_RATE * 100.0)
+
     override fun getForm(): Form {
         if (!authorization.canManageBankSettings(player.uniqueId, guild.id)) {
             return noPermissionForm()
@@ -69,7 +71,7 @@ class BedrockGuildBankAutomationMenu(
             .label(automationStatus(settings, nextRun, periodHours))
             .input(
                 lang.bedrock("bedrock.bank_automation.interest_percent"),
-                lang.bedrock("bedrock.bank_automation.interest_placeholder"),
+                lang.bedrock("bedrock.bank_automation.interest_placeholder", "max" to maxInterestPercent),
                 (settings.interestRate * 100.0).toString()
             )
             .validResultHandler { response ->
@@ -81,7 +83,7 @@ class BedrockGuildBankAutomationMenu(
                         player.sendMessage(lang.msg("menu.bank_automation.feedback.saved"))
                         open()
                     } else {
-                        player.sendMessage(lang.msg("bedrock.bank_automation.invalid"))
+                        player.sendMessage(lang.msg("bedrock.bank_automation.invalid", "max" to maxInterestPercent))
                         open()
                     }
                 })

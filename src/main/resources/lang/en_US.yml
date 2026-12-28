@@ -1603,7 +1603,7 @@ bedrock:
     auto_rewards: Automatic rewards
     recurring_payments: Recurring payments
     interest_percent: Interest rate (%)
-    interest_placeholder: Enter a percentage from 0 to 100
+    interest_placeholder: Enter a percentage from 0 to <max>
     read_only: '<gray><setting>: <state> <dark_gray>(read-only; retained setting, no server-side executor)'
     status:
       active: '<green>Interest automation active <gray>• <white><rate>% every <hours>h'
@@ -1611,7 +1611,7 @@ bedrock:
       next_run: '<gray>Next interest run in <white><time>'
       next_run_pending: '<gray>Next interest run: <white>pending first accrual'
       executing_note: '<dark_gray>Interest is the only bank automation currently executed server-side.'
-    invalid: '<red>Enter an interest percentage between 0 and 100.'
+    invalid: '<red>Enter an interest percentage between 0 and <max>.'
   bank_security:
     title: 'Bank Security - <guild>'
     dual_auth_threshold: Dual-authorization threshold (coins)
@@ -2792,7 +2792,7 @@ menu:
     disband:
       feedback:
         failure: '<red>Failed to disband guild. You may not be the owner.'
-        no_permission: '<red>❌ You do not have permission to disband this guild!'
+        no_permission: '<red>❌ Only the guild owner can disband this guild!'
         success: '<red>❌ Guild <white><guild> <red>has been disbanded.'
       item:
         confirm:
@@ -4501,7 +4501,7 @@ menu:
       interest_prompt: "<yellow>Type the interest rate as a decimal (e.g. 0.02 = 2% per compound period). Type 'cancel' to abort."
       saved: "<green>Automation settings saved!"
       save_failed: "<red>Failed to save automation settings."
-      invalid_interest: "<red>Invalid interest rate. Enter a decimal between 0 and 1 (e.g. 0.02 = 2%)."
+      invalid_interest: "<red>Invalid interest rate. Enter a decimal between 0 and <max> (<max> = <max_percent>%)."
       interest_set: "<green>Interest rate set to <rate>% per compound period."
       interest_cancelled: "<yellow>Interest rate input cancelled."
 
