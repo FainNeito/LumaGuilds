@@ -1124,3 +1124,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-314
 **Event-driven.** WHEN an explosion of any kind (TNT, creeper, bed, respawn anchor) destroys a guild vault chest, THE SYSTEM SHALL remove the vault the same way: mark it as unplaced, remove its hologram, tell the guild's online members, and keep or drop the stored items as `vault.drop_items_on_explosion` says. (Fain approved the fix, 2026-12-28.)
+
+### REQ-315
+**Conditional.** GIVEN a player pays or deposits physical gold, THE SYSTEM SHALL count and take only plain items of the currency material and its compressed block, and the vote reward gold whose only addition is a hidden Unbreaking I. It SHALL leave every other item with a name, lore, model, custom data or enchantment with the player. (Fain approved the fix, 2026-12-28.)

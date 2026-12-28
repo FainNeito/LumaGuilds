@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Special gold items stay with the player
+
+- Guild gold deposits and other physical gold payments only take plain raw gold and raw gold blocks, plus the glinting
+  gold from voting. Renamed or custom gold items are no longer counted or taken.
+
 ### Vaults and block explosions
 
 - A guild vault chest destroyed by a bed or respawn anchor explosion is now unplaced like one destroyed by TNT, so the

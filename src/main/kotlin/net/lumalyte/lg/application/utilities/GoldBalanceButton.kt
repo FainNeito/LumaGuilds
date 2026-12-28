@@ -193,9 +193,9 @@ object GoldBalanceButton {
         val currencyMaterial = getCurrencyMaterial()
 
         // Accept configured currency material (RAW_GOLD = 1 currency) and RAW_GOLD_BLOCK (9 currency)
-        return when (item.type) {
-            currencyMaterial -> item.amount.toLong()
-            Material.RAW_GOLD_BLOCK -> item.amount.toLong() * 9
+        return when {
+            CurrencyItems.isCurrency(item, currencyMaterial) -> item.amount.toLong()
+            CurrencyItems.isCurrency(item, Material.RAW_GOLD_BLOCK) -> item.amount.toLong() * 9
             else -> 0L
         }
     }

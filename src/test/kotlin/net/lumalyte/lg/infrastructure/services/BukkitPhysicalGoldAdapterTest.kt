@@ -37,9 +37,7 @@ class BukkitPhysicalGoldAdapterTest {
         val player = io.mockk.spyk(org.mockbukkit.mockbukkit.MockBukkit.getMock()!!.addPlayer())
         io.mockk.every { player.saveData() } answers { Unit } // MockBukkit does not implement disk persistence.
         val original = org.bukkit.inventory.ItemStack(org.bukkit.Material.RAW_GOLD, 10)
-        val meta = original.itemMeta
-        meta.displayName(net.kyori.adventure.text.Component.text("Original gold"))
-        original.itemMeta = meta
+        addVoteGlint(original)
         player.inventory.setItem(0, original.clone())
         val transaction = java.util.UUID.randomUUID()
         val adapter = BukkitPhysicalGoldAdapter({ player }, org.bukkit.Material.RAW_GOLD, null, 1, journal)
@@ -127,5 +125,47 @@ class BukkitPhysicalGoldAdapterTest {
     @Test
     fun `reservation fails when value exists but cannot be represented exactly`() {
         assertNull(BukkitPhysicalGoldAdapter.selectExact(baseCount = 0, blockCount = 2, blockValue = 9, requestedValue = 10))
+    }
+
+    /** The gold EnthusiaVotes gives out. */
+    private fun addVoteGlint(item: org.bukkit.inventory.ItemStack) {
+        val meta = item.itemMeta
+        meta.addEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING, 1, true)
+        meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ENCHANTS)
+        item.itemMeta = meta
+    }
+
+    @Test
+    fun `custom gold is neither counted nor taken while plain and vote gold are (REQ-315)`() {
+        val player = io.mockk.spyk(org.mockbukkit.mockbukkit.MockBukkit.getMock()!!.addPlayer())
+        io.mockk.every { player.saveData() } answers { Unit }
+        val gold = org.bukkit.Material.RAW_GOLD
+        val block = org.bukkit.Material.RAW_GOLD_BLOCK
+        fun item(material: org.bukkit.Material, amount: Int, edit: (org.bukkit.inventory.meta.ItemMeta) -> Unit) =
+            org.bukkit.inventory.ItemStack(material, amount).also { stack -> stack.editMeta { edit(it) } }
+        val text = net.kyori.adventure.text.Component.text("Season 1 trophy")
+        val key = org.bukkit.NamespacedKey("test", "unique")
+        val custom = listOf(
+            item(gold, 5) { it.displayName(text) },
+            item(gold, 5) { it.lore(listOf(text)) },
+            item(gold, 5) { it.persistentDataContainer.set(key, org.bukkit.persistence.PersistentDataType.STRING, "x") },
+            item(gold, 5) { it.addEnchant(org.bukkit.enchantments.Enchantment.SHARPNESS, 1, true) },
+            item(gold, 5) { it.displayName(text) }.also { addVoteGlint(it) },
+            item(block, 5) { it.displayName(text) },
+        )
+        custom.forEachIndexed { slot, stack -> player.inventory.setItem(slot, stack.clone()) }
+        player.inventory.setItem(10, org.bukkit.inventory.ItemStack(gold, 3))
+        player.inventory.setItem(11, org.bukkit.inventory.ItemStack(gold, 4).also { addVoteGlint(it) })
+        player.inventory.setItem(12, org.bukkit.inventory.ItemStack(block, 1))
+        val adapter = BukkitPhysicalGoldAdapter({ player }, gold, block, 9, journal)
+
+        assertEquals(16, adapter.availableValue(player.uniqueId))
+        assertEquals(net.lumalyte.lg.application.services.PhysicalReservationResult.Insufficient,
+            adapter.reserve(java.util.UUID.randomUUID(), player.uniqueId, 17))
+        org.junit.jupiter.api.Assertions.assertTrue(adapter.reserve(java.util.UUID.randomUUID(), player.uniqueId, 16)
+            is net.lumalyte.lg.application.services.PhysicalReservationResult.Reserved)
+
+        assertEquals(custom, player.inventory.storageContents.filterNotNull().filter { !it.type.isAir })
+        assertEquals(0, adapter.availableValue(player.uniqueId))
     }
 }

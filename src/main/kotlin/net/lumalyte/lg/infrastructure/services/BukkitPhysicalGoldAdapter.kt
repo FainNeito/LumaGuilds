@@ -4,6 +4,7 @@ import net.lumalyte.lg.application.services.ExternalTransferResult
 import net.lumalyte.lg.application.services.PhysicalGoldPort
 import net.lumalyte.lg.application.services.PhysicalGoldReservation
 import net.lumalyte.lg.application.services.PhysicalReservationResult
+import net.lumalyte.lg.application.utilities.CurrencyItems
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -64,8 +65,8 @@ class BukkitPhysicalGoldAdapter(
         val player = playerLookup(playerId) ?: return null
         val contents = contents(playerId, player)
         return availableValue(
-            contents.filterNotNull().filter { it.type == baseMaterial }.sumOf { it.amount.toLong() },
-            contents.filterNotNull().filter { it.type == blockMaterial }.sumOf { it.amount.toLong() },
+            contents.filterNotNull().filter { CurrencyItems.isCurrency(it, baseMaterial) }.sumOf { it.amount.toLong() },
+            contents.filterNotNull().filter { CurrencyItems.isCurrency(it, blockMaterial) }.sumOf { it.amount.toLong() },
             blockValue)
     }
 
@@ -81,8 +82,8 @@ class BukkitPhysicalGoldAdapter(
         }
         val player = playerLookup(playerId) ?: return PhysicalReservationResult.Unavailable
         val contents = contents(playerId, player)
-        val baseCount = contents.filterNotNull().filter { it.type == baseMaterial }.sumOf { it.amount.toLong() }
-        val blockCount = contents.filterNotNull().filter { it.type == blockMaterial }.sumOf { it.amount.toLong() }
+        val baseCount = contents.filterNotNull().filter { CurrencyItems.isCurrency(it, baseMaterial) }.sumOf { it.amount.toLong() }
+        val blockCount = contents.filterNotNull().filter { CurrencyItems.isCurrency(it, blockMaterial) }.sumOf { it.amount.toLong() }
         val selection = selectExact(baseCount, blockCount, blockValue, requestedValue)
             ?: return PhysicalReservationResult.Insufficient
         val removed = mutableListOf<ItemStack>()
@@ -186,7 +187,7 @@ class BukkitPhysicalGoldAdapter(
             for (index in contents.indices) {
                 if (remaining == 0L) break
                 val stack = contents[index] ?: continue
-                if (stack.type != material) continue
+                if (!CurrencyItems.isCurrency(stack, material)) continue
                 val taken = minOf(remaining, stack.amount.toLong()).toInt()
                 removed += stack.clone().also { it.amount = taken }
                 stack.amount -= taken
