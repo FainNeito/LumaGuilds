@@ -43,8 +43,10 @@ class GuildLeaderboardHandler(
     private val bankService: BankService,
     private val rewardOwnershipRepository: RewardOwnershipRepository,
     private val seasonalElo: SeasonalEloCoordinator,
-    private val config: WebApiConfig
+    private val config: WebApiConfig,
+    playerName: (UUID) -> String?
 ) {
+    private val memberNames = MemberNames(playerName)
     private val miniMessage = MiniMessage.miniMessage()
     private val plainSerializer = PlainTextComponentSerializer.plainText()
 
@@ -113,7 +115,7 @@ class GuildLeaderboardHandler(
                 }
                 val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
                 val id = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                DirectoryCapture(id, now, entries).also {
+                DirectoryCapture(id, now, withNames(entries, now)).also {
                     while (directoryCaptures.size >= 4) directoryCaptures.remove(directoryCaptures.keys.first())
                     directoryCaptures[id] = it
                 }
@@ -197,6 +199,14 @@ class GuildLeaderboardHandler(
         LeaderboardPeriod.DAILY,
         LeaderboardPeriod.MONTHLY,
         LeaderboardPeriod.ALL_TIME -> currentWeekStart()
+    }
+
+    private fun withNames(entries: List<GuildLeaderboardEntryDto>, now: Instant): List<GuildLeaderboardEntryDto> {
+        val names = memberNames.resolve(entries.flatMap { it.memberUuids.orEmpty() }.map(UUID::fromString).toSet(), now)
+            .mapKeys { it.key.toString() }
+        return entries.map { entry ->
+            entry.copy(memberNames = entry.memberUuids?.mapNotNull { id -> names[id]?.let { id to it } }?.toMap())
+        }
     }
 
     /** Every rank in order, empty ones included. A member whose rank is gone is left out, never guessed. */

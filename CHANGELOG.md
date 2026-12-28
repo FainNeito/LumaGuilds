@@ -18,6 +18,11 @@
 - The guild directory feed lists each guild's ranks and who holds them (REQ-310), so the website can show promotions
   without the separate roster sync. Nothing to turn on, and older website versions ignore it.
 
+### Current member names on the website
+
+- The guild directory feed names each guild member (REQ-311), so new members and name changes reach the website without
+  refreshing its saved player list. Nothing to turn on, and older website versions ignore it.
+
 ### Personal invite blocks
 
 - `/guild block <player>`, `/guild unblock <player>` and `/guild blocked` (`lumaguilds.guild.block`, default true).

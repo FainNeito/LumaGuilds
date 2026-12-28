@@ -42,6 +42,8 @@ class GuildLeaderboardProfileTest {
     private val leaderboard = mockk<LeaderboardService>()
     private val elo = mockk<SeasonalEloCoordinator>()
 
+    private var playerName: (UUID) -> String? = { null }
+
     private fun handler() = GuildLeaderboardHandler(
         leaderboardService = leaderboard,
         guildService = guilds,
@@ -54,6 +56,7 @@ class GuildLeaderboardProfileTest {
         rewardOwnershipRepository = owners,
         seasonalElo = elo,
         config = WebApiConfig(),
+        playerName = { playerName(it) },
     )
 
     private fun entry() = handler().build("level", null, "10").entries.single()
@@ -157,6 +160,7 @@ class GuildLeaderboardProfileTest {
         assertEquals(201, row.memberCount)
         assertNull(row.memberUuids)
         assertNull(row.memberRanks)
+        assertNull(row.memberNames)
     }
 
     @Test
@@ -195,5 +199,26 @@ class GuildLeaderboardProfileTest {
         val row = handler().buildDirectoryPage(0, 50).entries.single()
         assertNull(row.memberRanks)
         assertEquals(emptyList(), row.memberUuids)
+    }
+
+    @Test
+    fun `directory names members it knows and never adds names to the public leaderboard`() {
+        setUp()
+        every { owners.read(id) } returns RewardOwnershipRead.Missing
+        val (java, bedrock, unknown, broken) = (1..4).map { UUID.fromString("00000000-0000-0000-0000-00000000000$it") }
+        every { members.getGuildMembers(id) } returns
+            listOf(java, bedrock, unknown, broken).map { Member(it, id, UUID.randomUUID(), Instant.EPOCH) }.toSet()
+        playerName = {
+            when (it) {
+                java -> "Steve"
+                bedrock -> "*Alex_01"
+                broken -> error("unreadable player file")
+                else -> null
+            }
+        }
+        val row = handler().buildDirectoryPage(0, 50).entries.single()
+        assertEquals(mapOf(java.toString() to "Steve", bedrock.toString() to "*Alex_01"), row.memberNames)
+        assertEquals(4, row.memberUuids?.size)
+        assertNull(entry().memberNames)
     }
 }

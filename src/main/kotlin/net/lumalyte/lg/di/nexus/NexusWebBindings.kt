@@ -140,6 +140,7 @@ internal fun NexusContext.registerWebBindings() {
             rewardOwnershipRepository = getBean<RewardOwnershipRepository>(),
             seasonalElo = getBean<SeasonalEloCoordinator>(),
             config = getBean<ConfigService>().loadConfig().webApi,
+            playerName = { playerId: UUID -> Bukkit.getOfflinePlayer(playerId).name },
         )
     }
     webSingleton<WebApiServer> {
