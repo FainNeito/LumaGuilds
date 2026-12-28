@@ -71,13 +71,14 @@ internal class VaultExplosionTest {
 
     /** REQ-314: a destroyed vault is unplaced and saved, whatever kind of explosion hit it. */
     private fun checkPrimary(result: ExplosionResult, explode: (VaultProtectionListener) -> Unit) {
+        val spot = chest.location
         val guild = mockk<Guild>(relaxed = true)
         val unplaced = mockk<Guild>(relaxed = true)
         val guilds = mockk<GuildRepository>(relaxed = true)
         val holograms = mockk<VaultHologramService>(relaxed = true)
         val members = mockk<MemberService> { every { getGuildMembers(any()) } returns emptySet() }
         val drop = config.loadConfig().vault.dropItemsOnExplosion
-        every { vault.getGuildForVaultChest(chest.location) } returns guild
+        every { vault.getGuildForVaultChest(spot) } returns guild
         every { vault.removeVaultChest(guild, drop) } returns VaultResult.Success(unplaced)
         explode(VaultProtectionListener(VaultProtectionListenerDependencies(
             vaultService = lazyOf(vault), guildService = lazy { mockk() }, guildRepository = lazyOf(guilds),
@@ -87,7 +88,7 @@ internal class VaultExplosionTest {
         val expected = if (destructive(result)) 1 else 0
         verify(exactly = expected) { vault.removeVaultChest(guild, drop) }
         verify(exactly = expected) { guilds.update(unplaced) }
-        verify(exactly = expected) { holograms.removeHologram(chest.location) }
+        verify(exactly = expected) { holograms.removeHologram(spot) }
         assertEquals(!destructive(result), chest in blocks)
     }
 
