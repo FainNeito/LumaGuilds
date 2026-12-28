@@ -16,6 +16,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.block.BlockPistonExtendEvent
 import org.bukkit.event.block.BlockPistonRetractEvent
 import org.bukkit.event.block.BlockPlaceEvent
@@ -380,12 +381,22 @@ class VaultProtectionListener(
      */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onEntityExplode(event: EntityExplodeEvent) {
-        if (!destroysVault(event.explosionResult)) return
+        if (destroysVault(event.explosionResult)) removeExplodedVaults(event.blockList())
+    }
+
+    /** REQ-314: beds, respawn anchors and other block explosions follow the same rules as TNT. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onBlockExplode(event: BlockExplodeEvent) {
+        if (destroysVault(event.explosionResult)) removeExplodedVaults(event.blockList())
+    }
+
+    /** Unplaces every main vault among [explodedBlocks] and takes its chest out of the list. */
+    private fun removeExplodedVaults(explodedBlocks: MutableList<Block>) {
         val config = getConfig()
 
         // Check each block in the explosion
         val blocksToRemove = mutableListOf<Block>()
-        for (block in event.blockList()) {
+        for (block in explodedBlocks) {
             if (block.type != Material.CHEST) continue
 
             // Check if this is a vault chest
@@ -434,7 +445,7 @@ class VaultProtectionListener(
         }
 
         // Remove vault chests from explosion block list
-        event.blockList().removeAll(blocksToRemove.toSet())
+        explodedBlocks.removeAll(blocksToRemove.toSet())
     }
 
     /**

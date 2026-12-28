@@ -3,10 +3,15 @@ package net.lumalyte.lg.infrastructure.listeners
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import net.lumalyte.lg.application.persistence.GuildRepository
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildVaultService
+import net.lumalyte.lg.application.services.MemberService
+import net.lumalyte.lg.application.services.VaultResult
 import net.lumalyte.lg.config.MainConfig
+import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.infrastructure.services.SecondVaultService
+import net.lumalyte.lg.infrastructure.services.VaultHologramService
 import org.bukkit.ExplosionResult
 import org.bukkit.Material
 import org.bukkit.block.Block
@@ -44,6 +49,46 @@ internal class VaultExplosionTest {
         every { event.blockList() } returns blocks
         listener.onEntityExplode(event)
         verify(exactly = if (destructive(result)) 1 else 0) { vault.getGuildForVaultChest(any()) }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ExplosionResult::class)
+    fun primaryEntityExplosion(result: ExplosionResult) {
+        val event = mockk<EntityExplodeEvent>()
+        every { event.explosionResult } returns result
+        every { event.blockList() } returns blocks
+        checkPrimary(result) { it.onEntityExplode(event) }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ExplosionResult::class)
+    fun primaryBlockExplosion(result: ExplosionResult) {
+        val event = mockk<BlockExplodeEvent>()
+        every { event.explosionResult } returns result
+        every { event.blockList() } returns blocks
+        checkPrimary(result) { it.onBlockExplode(event) }
+    }
+
+    /** REQ-314: a destroyed vault is unplaced and saved, whatever kind of explosion hit it. */
+    private fun checkPrimary(result: ExplosionResult, explode: (VaultProtectionListener) -> Unit) {
+        val guild = mockk<Guild>(relaxed = true)
+        val unplaced = mockk<Guild>(relaxed = true)
+        val guilds = mockk<GuildRepository>(relaxed = true)
+        val holograms = mockk<VaultHologramService>(relaxed = true)
+        val members = mockk<MemberService> { every { getGuildMembers(any()) } returns emptySet() }
+        val drop = config.loadConfig().vault.dropItemsOnExplosion
+        every { vault.getGuildForVaultChest(chest.location) } returns guild
+        every { vault.removeVaultChest(guild, drop) } returns VaultResult.Success(unplaced)
+        explode(VaultProtectionListener(VaultProtectionListenerDependencies(
+            vaultService = lazyOf(vault), guildService = lazy { mockk() }, guildRepository = lazyOf(guilds),
+            rankService = lazy { mockk() }, memberService = lazyOf(members), configService = lazyOf(config),
+            hologramService = lazyOf(holograms), lang = lazy { mockk() },
+        )))
+        val expected = if (destructive(result)) 1 else 0
+        verify(exactly = expected) { vault.removeVaultChest(guild, drop) }
+        verify(exactly = expected) { guilds.update(unplaced) }
+        verify(exactly = expected) { holograms.removeHologram(chest.location) }
+        assertEquals(!destructive(result), chest in blocks)
     }
 
     @ParameterizedTest
