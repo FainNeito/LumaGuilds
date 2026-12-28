@@ -5,6 +5,7 @@ import net.lumalyte.lg.application.services.CurrencyResult
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.PhysicalCurrencyService
 import net.lumalyte.lg.domain.entities.Guild
+import net.lumalyte.lg.application.utilities.CurrencyItems
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
@@ -58,7 +59,7 @@ class PhysicalCurrencyServiceBukkit(
         var totalValue = 0
 
         for (item in items) {
-            if (item.type == currencyMaterial) {
+            if (CurrencyItems.isCurrency(item, currencyMaterial)) {
                 totalValue += item.amount * itemValue
             }
         }
@@ -193,7 +194,7 @@ class PhysicalCurrencyServiceBukkit(
         for (item in player.inventory.contents) {
             if (item == null) continue
 
-            if (item.type == currencyMaterial) {
+            if (CurrencyItems.isCurrency(item, currencyMaterial)) {
                 totalValue += item.amount * itemValue
             }
         }
@@ -237,7 +238,7 @@ class PhysicalCurrencyServiceBukkit(
             for (item in player.inventory.contents) {
                 if (item == null) continue
 
-                if (item.type == compressedMaterial) {
+                if (CurrencyItems.isCurrency(item, compressedMaterial)) {
                     totalValue += item.amount * ratio * itemValue
                 }
             }

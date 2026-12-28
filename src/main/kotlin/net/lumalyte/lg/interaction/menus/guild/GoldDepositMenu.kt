@@ -151,7 +151,7 @@ class GoldDepositMenu(
             )
             player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
         } else {
-            player.sendMessage(Component.text("You have no gold items to deposit", NamedTextColor.RED))
+            player.sendMessage(Component.text("You have no gold to deposit. Renamed or custom gold does not count.", NamedTextColor.RED))
             player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
         }
 
@@ -207,7 +207,7 @@ class GoldDepositMenu(
                 val cursorValue = GoldBalanceButton.calculateGoldValue(event.cursor)
                 if (cursorValue == 0L) {
                     event.isCancelled = true
-                    player.sendMessage(Component.text("Only gold items can be deposited", NamedTextColor.RED))
+                    player.sendMessage(Component.text("Only plain gold can be deposited", NamedTextColor.RED))
                 }
             }
         }
