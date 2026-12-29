@@ -7,12 +7,15 @@ import io.mockk.mockk
 import net.badgersmc.nexus.core.NexusContext
 import net.lumalyte.lg.application.persistence.ExperienceAwardRepository
 import net.lumalyte.lg.application.persistence.MembershipHistoryRepository
+import net.lumalyte.lg.application.persistence.PrestigeHistory
+import net.lumalyte.lg.application.persistence.PrestigeRepository
 import net.lumalyte.lg.application.services.ChapterTwoGuildAwardService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildActionCoordinator
 import net.lumalyte.lg.application.services.PlaytimeActivityService
 import net.lumalyte.lg.domain.rewards.RewardCatalog
 import net.lumalyte.lg.infrastructure.persistence.guilds.ExperienceAwardRepositorySQL
+import net.lumalyte.lg.infrastructure.persistence.guilds.GuildGoldRepositorySQL
 import net.lumalyte.lg.infrastructure.persistence.storage.SqlDialect
 import net.lumalyte.lg.infrastructure.persistence.storage.Storage
 import org.junit.jupiter.api.Test
@@ -149,5 +152,16 @@ class NexusProgressionBindingsTest {
             // Construction succeeding proves the callback defers that lookup (cycle preserved).
             val award = context.getBean<ChapterTwoGuildAwardService>()
             assertSame(award, context.getBean<ChapterTwoGuildAwardService>())
+        }
+
+    @Test
+    fun `level hologram resolves prestige history from the same repository as prestige writes`() =
+        withContext { context ->
+            context.registerBean("storage", Storage::class, stubStorage())
+            context.registerBean("guildGoldRepositorySQL", GuildGoldRepositorySQL::class, mockk<GuildGoldRepositorySQL>())
+            context.registerProgressionBindings()
+
+            val history = context.getBean<PrestigeHistory>()
+            assertSame(context.getBean<PrestigeRepository>() as Any, history)
         }
 }
