@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import net.lumalyte.lg.utils.RankNameContent
 
 import net.badgersmc.nexus.i18n.LangService
@@ -15,7 +16,6 @@ import net.lumalyte.lg.domain.entities.RankPermission
 import net.lumalyte.lg.domain.values.*
 import net.lumalyte.lg.utils.GuildDisplayUtils
 import org.bukkit.Bukkit
-import org.bukkit.Sound
 import org.slf4j.LoggerFactory
 import java.util.UUID
 
@@ -550,7 +550,7 @@ class ChatServiceBukkit(
                 player.sendMessage(message)
                 
                 if (soundNotification) {
-                    player.playSound(player.location, Sound.BLOCK_NOTE_BLOCK_BELL, 0.5f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.ANNOUNCEMENT)
                 }
                 
                 deliveredCount++
@@ -567,7 +567,7 @@ class ChatServiceBukkit(
             if (player != null && player.isOnline) {
                 player.sendMessage(message)
                 if (soundNotification) {
-                    player.playSound(player.location, Sound.BLOCK_NOTE_BLOCK_BELL, 0.5f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.ANNOUNCEMENT)
                 }
                 deliveredCount++
             }

@@ -20,9 +20,10 @@ internal class GuildMomentTest {
     @Test fun `cues follow the mockup recipe`() {
         // war-redesign.js bells .51 @.85 and .42 @.8 after 200 ms; REQ-280 swaps the wither roar for a bass note
         assertEquals(listOf("block.bell.use", "block.note_block.bass", "block.bell.use"), GuildMoment.DECLARED.cues.map { it.sound })
-        // victory: triumph, reward (harp D then A), amethyst chime @1.15 after 1050 ms
-        assertEquals("ui.toast.challenge_complete", GuildMoment.VICTORY.cues.first().sound)
-        assertTrue(GuildMoment.VICTORY.cues.any { it.sound == "block.amethyst_block.chime" && it.delayTicks == 21L })
+        // REQ-321 victory: a rocket launch, then the burst and the chime together 400 ms later
+        assertEquals("entity.firework_rocket.launch", GuildMoment.VICTORY.cues.first().sound)
+        assertEquals(8L, GuildMoment.VICTORY.cues.single { it.sound == "ui.toast.challenge_complete" }.delayTicks)
+        assertEquals(8L, GuildMoment.VICTORY.cues.single { it.sound == "entity.firework_rocket.large_blast" }.delayTicks)
         assertEquals(listOf("block.bell.use", "block.note_block.bass", "block.bell.use"), GuildMoment.DEFEAT.cues.map { it.sound })
         assertEquals(listOf("block.note_block.harp", "block.note_block.harp", "block.amethyst_block.chime"), GuildMoment.PEACE.cues.map { it.sound })
     }
@@ -44,12 +45,13 @@ internal class GuildMomentTest {
         assertTrue(cues.any { it.sound != "block.bell.use" && it.pitch < 1f }, "low impact underneath")
     }
 
-    @Test fun `a war kill pairs a slowed crit with a quick level up`() {
-        val (crit, chime) = GuildMoment.KILL.cues
-        assertEquals("entity.player.attack.crit", crit.sound)
-        assertTrue(crit.pitch < 1f)
-        assertEquals("entity.player.levelup", chime.sound)
-        assertTrue(chime.pitch > 1f)
+    @Test fun `a war kill lands a trident hit, then two rising dings`() {
+        val cues = GuildMoment.KILL.cues
+        assertEquals(setOf("item.trident.hit", "entity.player.attack.crit", "item.spear.hit"),
+            cues.filter { it.delayTicks == 0L }.map { it.sound }.toSet())
+        val dings = cues.filter { it.sound == "entity.experience_orb.pickup" }
+        assertEquals(listOf(2L, 4L), dings.map { it.delayTicks })
+        assertTrue(dings[1].pitch > dings[0].pitch)
     }
 
     @Test fun `war notifications map onto mockup moments`() {

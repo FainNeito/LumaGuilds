@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
@@ -22,7 +24,6 @@ import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Bukkit
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -103,7 +104,7 @@ class GuildListMenu(
                     menuNavigator.openMenu(
                         menuFactory.createGuildInfoMenu(menuNavigator, player, entry.guild)
                     )
-                    player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_CLICK)
                 },
                 index % 9,
                 index / 9,
@@ -252,7 +253,7 @@ class GuildListMenu(
             if (!active) {
                 sortKey = key
                 currentPage = 0
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
                 open()
             }
         }, x, 0)

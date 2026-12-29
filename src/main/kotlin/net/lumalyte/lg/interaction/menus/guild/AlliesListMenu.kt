@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
@@ -204,7 +206,7 @@ class AlliesListMenu(
                 openBreakConfirmMenu(relation, guildName)
             } else {
                 player.sendMessage(lang.msg("menu.allies_list.feedback.no_permission"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
         pane.addItem(breakGuiItem, 6, 1)
@@ -267,7 +269,7 @@ class AlliesListMenu(
 
         if (success) {
             player.sendMessage(lang.msg("menu.allies_list.feedback.broken", "guild" to guildName))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_ITEM_BREAK, 1.0f, 0.8f)
+            player.playGuildSound(GuildUiSounds.ALLIANCE_ENDED)
 
             // Notify the other guild
             notifyGuildMembers(relation.getOtherGuild(guild.id), lang.msg("menu.allies_list.notification.broken", "guild" to guild.name))
@@ -276,7 +278,7 @@ class AlliesListMenu(
             open()
         } else {
             player.sendMessage(lang.msg("menu.allies_list.feedback.break_failed"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             open()
         }
     }

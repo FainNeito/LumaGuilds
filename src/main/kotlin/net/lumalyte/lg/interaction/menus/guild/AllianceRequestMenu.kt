@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
@@ -171,14 +173,14 @@ class AllianceRequestMenu(
             player.closeInventory()
             player.sendMessage(lang.msg("menu.alliance_request.feedback.sent", "guild" to targetGuild.name))
             player.sendMessage(lang.msg("menu.alliance_request.feedback.pending"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+            player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
 
             // Notify target guild members
             notifyGuildMembers(targetGuild.id, lang.msg("menu.alliance_request.notification.received", "guild" to guild.name))
         } else {
             player.sendMessage(lang.msg("menu.alliance_request.feedback.failed"))
             player.sendMessage(lang.msg("menu.alliance_request.feedback.failure_hint"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             open() // Refresh the menu
         }
     }

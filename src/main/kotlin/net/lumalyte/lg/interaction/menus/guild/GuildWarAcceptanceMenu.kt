@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.lumalyte.lg.utils.NexoItemProvider
@@ -54,14 +56,14 @@ class GuildWarAcceptanceMenu(
         // Check permissions first
         if (!memberService.hasPermission(player.uniqueId, guild.id, RankPermission.DECLARE_WAR)) {
             player.sendMessage(lang.msg("menu.war_acceptance.feedback.no_permission"))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
         // Check if declaration is still valid
         if (!warDeclaration.isValid) {
             player.sendMessage(lang.msg("menu.war_acceptance.feedback.expired"))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -211,7 +213,7 @@ class GuildWarAcceptanceMenu(
                 // Refresh guild data to get current bank balance
                 guild = guildService.getGuild(guild.id) ?: run {
                     player.sendMessage(lang.msg("menu.war_acceptance.feedback.guild_load_failed"))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
 
@@ -221,14 +223,14 @@ class GuildWarAcceptanceMenu(
                     player.sendMessage(lang.msg("menu.war_acceptance.feedback.insufficient_funds"))
                     player.sendMessage(lang.msg("menu.war_acceptance.feedback.need", "amount" to warDeclaration.wagerAmount))
                     player.sendMessage(lang.msg("menu.war_acceptance.feedback.have", "amount" to currentBalance))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
 
                 // Check withdraw permissions
                 if (!memberService.hasPermission(player.uniqueId, guild.id, RankPermission.WITHDRAW_FROM_BANK)) {
                     player.sendMessage(lang.msg("menu.war_acceptance.feedback.no_withdraw_permission"))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
             }
@@ -259,12 +261,12 @@ class GuildWarAcceptanceMenu(
                 
             } else {
                 player.sendMessage(lang.msg("menu.war_acceptance.feedback.accept_failed"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.war_acceptance.feedback.accept_error", "error" to (e.message ?: lang.raw("general.unknown"))))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -287,12 +289,12 @@ class GuildWarAcceptanceMenu(
                 
             } else {
                 player.sendMessage(lang.msg("menu.war_acceptance.feedback.reject_failed"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.war_acceptance.feedback.reject_error", "error" to (e.message ?: lang.raw("general.unknown"))))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 

@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.GuildPlayerPresence
 
 import net.badgersmc.nexus.i18n.LangService
@@ -11,7 +13,6 @@ import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.infrastructure.services.GuildInvitationManager
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import org.bukkit.Bukkit
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
@@ -115,7 +116,7 @@ class BedrockGuildInviteConfirmationMenu(
 
         // Send invitation message
         player.sendMessage(lang.msg("bedrock.invite_confirmation.feedback.sent", "player" to targetPlayer.name))
-        player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.5f)
+        player.playGuildSound(GuildUiSounds.MENU_SUCCESS, volume = 0.5f)
 
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
         targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.title"))
@@ -130,7 +131,7 @@ class BedrockGuildInviteConfirmationMenu(
         targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.accept", "guild" to currentGuild.name))
         targetPlayer.sendMessage(lang.msg("bedrock.invite_confirmation.notification.decline", "guild" to currentGuild.name))
         targetPlayer.sendMessage(lang.msg("menu.common.blank"))
-        targetPlayer.playSound(targetPlayer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+        targetPlayer.playGuildSound(GuildUiSounds.MENU_CONFIRM)
 
         // Return to member management menu
         bedrockNavigator.goBack()

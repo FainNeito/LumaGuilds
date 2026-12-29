@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.lumalyte.lg.utils.MenuTitleBuilder
 import net.lumalyte.lg.infrastructure.i18n.gui
@@ -22,7 +24,6 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -148,7 +149,7 @@ class JoinRequirementsMenu(
                 processJoin()
             } else {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.cannot_join", "reason" to getCannotJoinReason(canJoinResult, styled = false)))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
         pane.addItem(confirmGuiItem, x, y)
@@ -175,31 +176,31 @@ class JoinRequirementsMenu(
         when (result) {
             is LfgJoinResult.PaymentRejected, is LfgJoinResult.PaymentRefunded, is LfgJoinResult.PaymentUncertain -> {
                 player.sendMessage(recruitmentAdmissionFeedback(lang, result))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             is LfgJoinResult.Success -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.success", "message" to result.message))
-                player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
             }
             is LfgJoinResult.InsufficientFunds -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.insufficient_funds", "required" to result.required, "currency" to result.currencyType, "current" to result.current))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             is LfgJoinResult.GuildFull -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.error", "message" to result.message))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             is LfgJoinResult.AlreadyInGuild -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.error", "message" to result.message))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             is LfgJoinResult.VaultUnavailable -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.error", "message" to result.message))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             is LfgJoinResult.Error -> {
                 player.sendMessage(lang.msg("menu.join_requirements.feedback.error", "message" to result.message))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
     }

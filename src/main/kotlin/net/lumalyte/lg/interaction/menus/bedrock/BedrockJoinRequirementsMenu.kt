@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 
 import net.badgersmc.nexus.i18n.LangService
@@ -11,7 +13,6 @@ import net.lumalyte.lg.application.services.PhysicalCurrencyService
 import net.lumalyte.lg.domain.entities.Guild
 import net.lumalyte.lg.domain.entities.GuildMode
 import net.lumalyte.lg.interaction.menus.MenuNavigator
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.geysermc.cumulus.form.Form
 import org.geysermc.cumulus.form.SimpleForm
@@ -158,34 +159,34 @@ class BedrockJoinRequirementsMenu(
             }
             is LfgJoinResult.Success -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.success", "guild" to guild.name))
-                player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
                 bedrockNavigator.openMenu(
                     menuFactory.createGuildControlPanelMenu(menuNavigator, player, guild)
                 )
             }
             is LfgJoinResult.InsufficientFunds -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.insufficient", "required" to result.required, "currency" to result.currencyType, "current" to result.current))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 openLfgBrowser()
             }
             is LfgJoinResult.GuildFull -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.full"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 openLfgBrowser()
             }
             is LfgJoinResult.AlreadyInGuild -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.already_member"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 openLfgBrowser()
             }
             is LfgJoinResult.VaultUnavailable -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.vault_unavailable"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 openLfgBrowser()
             }
             is LfgJoinResult.Error -> {
                 player.sendMessage(lang.msg("bedrock.join_requirements.feedback.error", "error" to result.message))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 openLfgBrowser()
             }
         }

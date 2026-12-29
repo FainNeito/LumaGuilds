@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
@@ -22,7 +24,6 @@ import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Bukkit
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -109,7 +110,7 @@ class GuildPromotionMenu(
                                     "rank" to RankNameContent.miniMessage(newRankName),
                                 ),
                             )
-                            player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                            player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
                             reloadSafely()
                         } else {
                             player.sendMessage(lang.msg("menu.guild_promotion.feedback.promote_failed", "player" to playerName))
@@ -132,7 +133,7 @@ class GuildPromotionMenu(
                                     "rank" to RankNameContent.miniMessage(newRankName),
                                 ),
                             )
-                            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f)
+                            player.playGuildSound(GuildUiSounds.MENU_DENIED, volume = 0.8f)
                             reloadSafely()
                         } else {
                             player.sendMessage(lang.msg("menu.guild_promotion.feedback.demote_failed", "player" to playerName))

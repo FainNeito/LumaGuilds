@@ -87,6 +87,7 @@ internal fun NexusContext.registerQuestBindings() {
                 else Bukkit.getScheduler().callSyncMethod(plugin) { action() }
                     .get(5, TimeUnit.SECONDS)
             },
+            later = { ticks, task -> Bukkit.getScheduler().runTaskLater(plugin, Runnable { task() }, ticks) },
         )
     }
 

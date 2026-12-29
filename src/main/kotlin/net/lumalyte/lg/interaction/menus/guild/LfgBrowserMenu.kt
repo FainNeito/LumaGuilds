@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.lumalyte.lg.utils.NexoItemProvider
@@ -22,7 +24,6 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import net.lumalyte.lg.interaction.menus.MenuServices
@@ -87,7 +88,7 @@ class LfgBrowserMenu(
                 player.closeInventory()
                 // Open join requirements menu
                 menuNavigator.openMenu(menuFactory.createJoinRequirementsMenu(menuNavigator, player, guild))
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
             }
             paginatedPane.addPane(page, StaticPane(index % 9, (index / 9) % 5, 1, 1).apply {
                 addItem(guildGuiItem, 0, 0)
@@ -148,7 +149,7 @@ class LfgBrowserMenu(
         val prevGuiItem = GuiItem(prevItem) {
             if (paginatedPane.page > 0) {
                 paginatedPane.page = paginatedPane.page - 1
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
                 open() // Refresh menu
             }
         }
@@ -173,7 +174,7 @@ class LfgBrowserMenu(
         val nextGuiItem = GuiItem(nextItem) {
             if (paginatedPane.page < paginatedPane.pages - 1) {
                 paginatedPane.page = paginatedPane.page + 1
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
                 open() // Refresh menu
             }
         }

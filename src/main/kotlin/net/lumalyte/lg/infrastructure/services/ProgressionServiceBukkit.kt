@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.services
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import net.lumalyte.lg.application.services.GuildNotices
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.title.Title
@@ -717,7 +718,7 @@ class ProgressionServiceBukkit(
                     player.playSound(player.location, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f)
                     player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f)
                 } else {
-                    player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.LEVEL_UP)
                 }
             }
             

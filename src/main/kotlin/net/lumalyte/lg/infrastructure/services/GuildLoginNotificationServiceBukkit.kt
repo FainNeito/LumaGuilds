@@ -8,7 +8,7 @@ import net.lumalyte.lg.utils.createHead
 import net.lumalyte.lg.utils.GuildPlayerPresence
 import org.bukkit.Bukkit
 import org.bukkit.Material
-import org.bukkit.Sound
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.slf4j.LoggerFactory
@@ -97,12 +97,7 @@ class GuildLoginNotificationServiceBukkit(
                         "player" to joiner.name,
                     )
                 )
-                recipient.playSound(
-                    recipient.location,
-                    Sound.BLOCK_NOTE_BLOCK_CHIME,
-                    0.35f,
-                    1.35f,
-                )
+                recipient.playGuildSound(GuildUiSounds.MEMBER_LOGIN)
             }
         }
     }

@@ -12,10 +12,9 @@ data class SoundCue(val sound: String, val volume: Float, val pitch: Float, val 
 /**
  * REQ-233 to REQ-235: war and diplomacy moments from the approved war notification mockup.
  * Cues follow war-redesign.js; its samples are vanilla sounds (identified by matching the audio):
- * bell = block.bell.use, impact = entity.wither.spawn, triumph = ui.toast.challenge_complete,
- * reward = two harp notes a fifth apart (D, then A 190 ms later), chime = block.amethyst_block.chime,
- * crit = entity.player.attack.crit, levelup = entity.player.levelup. Browser volumes are scaled by 1.5
- * so the loudest cue plays near full volume in game.
+ * bell = block.bell.use, impact = entity.wither.spawn, reward = two harp notes a fifth apart (D, then A
+ * 190 ms later), chime = block.amethyst_block.chime. Browser volumes are scaled by 1.5 so the loudest
+ * cue plays near full volume in game. Victory and the war kill are newer picks (REQ-321).
  */
 enum class GuildMoment(val cues: List<SoundCue>) {
     /** Two bells (.51 @.85, .42 @.8 after 200 ms) over a low bass note; every cue rings out. */
@@ -24,12 +23,20 @@ enum class GuildMoment(val cues: List<SoundCue>) {
     /** The mockup reuses the declaration cue when the war starts. */
     BEGINS(WAR_CALL),
 
-    /** triumph .65, reward .46, chime .24 @1.15 after 1050 ms; every cue rings out. */
+    /** REQ-321: a rocket goes up, bursts into the challenge chime and brass, then twinkles out. */
     VICTORY(listOf(
-        SoundCue("ui.toast.challenge_complete", 0.98f, 1.0f, 0),
-        SoundCue("block.note_block.harp", 0.69f, HARP_D, 0),
-        SoundCue("block.note_block.harp", 0.62f, HARP_A, 4),
-        SoundCue("block.amethyst_block.chime", 0.36f, 1.15f, 21),
+        SoundCue("entity.firework_rocket.launch", 0.56f, 1.2f, 0),
+        SoundCue("entity.firework_rocket.large_blast", 0.7f, 0.9f, 8),
+        SoundCue("ui.toast.challenge_complete", 0.7f, 1.0f, 8),
+        SoundCue("item.mace.smash_air", 0.49f, 0.9f, 8),
+        SoundCue("block.note_block.trumpet", 0.35f, 0.9439f, 8),
+        SoundCue("block.note_block.trumpet", 0.35f, 1.1892f, 8),
+        SoundCue("block.note_block.trumpet", 0.35f, 1.4142f, 8),
+        SoundCue("block.note_block.trumpet", 0.35f, 1.1892f, 11),
+        SoundCue("block.note_block.trumpet", 0.35f, 1.4142f, 11),
+        SoundCue("block.note_block.trumpet", 0.35f, 1.8877f, 11),
+        SoundCue("entity.player.levelup", 0.24f, 1.0f, 12),
+        SoundCue("entity.firework_rocket.twinkle", 0.35f, 1.1f, 18),
     )),
 
     /** A low bell over a bass note, then a lower bell 400 ms later, tolling out. */
@@ -53,10 +60,13 @@ enum class GuildMoment(val cues: List<SoundCue>) {
         SoundCue("block.amethyst_block.chime", 0.3f, 1.3f, 8),
     )),
 
-    /** "slower crit + faster level up": crit .48 @.75, level-up .48 @1.9 after 130 ms. */
+    /** REQ-321: a trident hit and crit, then two rising XP dings. */
     KILL(listOf(
-        SoundCue("entity.player.attack.crit", 0.72f, 0.75f, 0),
-        SoundCue("entity.player.levelup", 0.72f, 1.9f, 3),
+        SoundCue("item.trident.hit", 0.94f, 1.0f, 0),
+        SoundCue("entity.player.attack.crit", 0.94f, 0.9f, 0),
+        SoundCue("item.spear.hit", 0.66f, 1.2f, 0),
+        SoundCue("entity.experience_orb.pickup", 0.33f, 0.75f, 2),
+        SoundCue("entity.experience_orb.pickup", 0.42f, 1.12f, 4),
     ));
 
     companion object {

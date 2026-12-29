@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.listeners
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.PhysicalGoldRequest
 import net.lumalyte.lg.domain.gold.GuildGoldResult
@@ -20,7 +22,6 @@ import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionType
 import net.lumalyte.lg.interaction.inventory.VaultInventoryHolder
 import net.lumalyte.lg.interaction.menus.guild.GoldDepositMenu
 import net.lumalyte.lg.interaction.menus.guild.GoldWithdrawMenu
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -204,7 +205,7 @@ class VaultInventoryListener(
                 // Check DEPOSIT_TO_VAULT permission
                 if (!memberService.hasPermission(player.uniqueId, guildId, RankPermission.DEPOSIT_TO_VAULT)) {
                     player.sendMessage(Component.text("You don't have permission to deposit to the vault!", NamedTextColor.RED))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
                 depositAllGold(player, guildId, guildName)
@@ -214,7 +215,7 @@ class VaultInventoryListener(
                 // Check DEPOSIT_TO_VAULT permission
                 if (!memberService.hasPermission(player.uniqueId, guildId, RankPermission.DEPOSIT_TO_VAULT)) {
                     player.sendMessage(Component.text("You don't have permission to deposit to the vault!", NamedTextColor.RED))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
                 val depositMenu = GoldDepositMenu(plugin, player, guildId, guildName, vaultInventoryManager, transactionLogger, services = menuServices())
@@ -225,7 +226,7 @@ class VaultInventoryListener(
                 // Check WITHDRAW_FROM_VAULT permission
                 if (!memberService.hasPermission(player.uniqueId, guildId, RankPermission.WITHDRAW_FROM_VAULT)) {
                     player.sendMessage(Component.text("You don't have permission to withdraw from the vault!", NamedTextColor.RED))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     return
                 }
                 val withdrawMenu = GoldWithdrawMenu(plugin, player, guildId, guildName, vaultInventoryManager, transactionLogger, services = menuServices())
@@ -236,7 +237,7 @@ class VaultInventoryListener(
             }
         }
 
-        player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
     }
 
     /**
@@ -253,7 +254,7 @@ class VaultInventoryListener(
                 } else {
                     player.sendMessage(lang.msg("menu.bank.feedback.deposit_rejected"))
                 }
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -262,10 +263,10 @@ class VaultInventoryListener(
 
             // Feedback
             player.sendMessage(lang.msg("menu.bank.feedback.deposit_success", "amount" to totalNuggets))
-            player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+            player.playGuildSound(GuildUiSounds.BANK_COINS)
         } else {
             player.sendMessage(Component.text("You have no gold to deposit. Renamed or custom gold does not count.", NamedTextColor.RED))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -390,7 +391,7 @@ class VaultInventoryListener(
                 Component.text("⚠ Drag-clicking is disabled in vaults for safety", NamedTextColor.YELLOW)
                     .append(Component.text(" - Please move items individually", NamedTextColor.GRAY))
             )
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 0.5f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED, volume = 0.5f)
         }
     }
 
