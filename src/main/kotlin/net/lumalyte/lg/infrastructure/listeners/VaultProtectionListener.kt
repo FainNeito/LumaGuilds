@@ -1,5 +1,6 @@
 package net.lumalyte.lg.infrastructure.listeners
 
+import io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
@@ -47,6 +48,7 @@ data class VaultProtectionListenerDependencies(
  * - Vault chest break protection with warning system
  * - Explosion protection for vault chests
  * - Hopper/dropper/dispenser blocking (vaults are virtual, not physical chests)
+ * - Copper golem blocking, for the same reason
  * - Piston blocking with backfire (attempting to push a vault destroys the piston)
  */
 class VaultProtectionListener(
@@ -483,6 +485,14 @@ class VaultProtectionListener(
                 logger.debug("Blocked hopper/dropper from inserting items into a vault chest")
                 return
             }
+        }
+    }
+
+    /** REQ-320: copper golems look for another chest, because items put into a vault's block can't be reached. */
+    @EventHandler(priority = EventPriority.HIGH)
+    fun onTransporterTarget(event: ItemTransportingEntityValidateTargetEvent) {
+        if (event.isAllowed && event.block.type == Material.CHEST && isAnyVault(event.block.location)) {
+            event.isAllowed = false
         }
     }
 

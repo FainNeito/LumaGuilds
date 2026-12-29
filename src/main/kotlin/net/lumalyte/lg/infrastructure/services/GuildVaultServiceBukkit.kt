@@ -140,7 +140,10 @@ class GuildVaultServiceBukkit(
                 vaultInventoryManager.evictSharedInventory(guild.id)
                 vaultRepository.clearVault(guild.id)
                 (items + gold).forEach { world.dropItemNaturally(location, it) }
-                if (location.block.type == Material.CHEST) location.block.type = Material.AIR
+                // REQ-319: an unplaced vault no longer owns the block at its old spot.
+                if (guild.vaultStatus == VaultStatus.AVAILABLE && location.block.type == Material.CHEST) {
+                    location.block.type = Material.AIR
+                }
                 hologramService.removeHologram(location)
                 vaultLocationCache.remove(locationKey(location))
                 // The guild no longer exists: never flush pending writes or update its status.
@@ -200,8 +203,9 @@ class GuildVaultServiceBukkit(
         // Remove chest block and hologram
         val location = getVaultLocation(guild)
         if (location != null) {
+            // REQ-319: an unplaced vault no longer owns the block at its old spot.
             val block = location.block
-            if (block.type == Material.CHEST) {
+            if (guild.vaultStatus == VaultStatus.AVAILABLE && block.type == Material.CHEST) {
                 block.type = Material.AIR
             }
             // Remove hologram
@@ -331,29 +335,25 @@ class GuildVaultServiceBukkit(
     }
 
     override fun getGuildForVaultChest(location: Location): Guild? {
+        val key = locationKey(location)
         // Check cache first
-        val guildId = vaultLocationCache[locationKey(location)]
-        if (guildId != null) {
-            return guildRepository.getById(guildId)
+        vaultLocationCache[key]?.let { guildId ->
+            guildRepository.getById(guildId)?.takeIf { it.hasVaultAt(location) }?.let { return it }
+            vaultLocationCache.remove(key)
         }
 
         // Search all guilds (slow, should be rare)
-        for (guild in guildRepository.getAll()) {
-            if (guild.vaultChestLocation != null) {
-                val vaultLoc = guild.vaultChestLocation
-                if (vaultLoc.worldId == location.world?.uid &&
-                    vaultLoc.x == location.blockX &&
-                    vaultLoc.y == location.blockY &&
-                    vaultLoc.z == location.blockZ
-                ) {
-                    // Update cache
-                    vaultLocationCache[locationKey(location)] = guild.id
-                    return guild
-                }
-            }
-        }
+        val guild = guildRepository.getAll().firstOrNull { it.hasVaultAt(location) } ?: return null
+        vaultLocationCache[key] = guild.id
+        return guild
+    }
 
-        return null
+    /** REQ-319: a guild keeps the location of a removed vault, but only a placed vault counts. */
+    private fun Guild.hasVaultAt(location: Location): Boolean {
+        val spot = vaultChestLocation ?: return false
+        return vaultStatus == VaultStatus.AVAILABLE &&
+            spot.worldId == location.world?.uid &&
+            spot.x == location.blockX && spot.y == location.blockY && spot.z == location.blockZ
     }
 
     override fun dropAllVaultItems(guild: Guild): VaultResult<Unit> {
