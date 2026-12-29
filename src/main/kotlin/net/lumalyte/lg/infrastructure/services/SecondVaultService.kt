@@ -53,36 +53,31 @@ class SecondVaultService(
     private val spots = ConcurrentHashMap<UUID, SecondVaultSpot>()
     private val byBlock = ConcurrentHashMap<SecondVaultSpot, UUID>()
     private val inventories = ConcurrentHashMap<UUID, Inventory>()
-    /** Stored items in slots above the capacity the open inventory was built with. */
+    /** Stored items the open inventory can't show: slots above its capacity and items that can't be read. */
     private val hidden = ConcurrentHashMap<UUID, Map<Int, String>>()
     private val dirty = ConcurrentHashMap.newKeySet<UUID>()
     private var flushTask: Int = -1
-    /** One writer thread keeps saves in order, so an older snapshot never lands after a newer one. */
-    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-        Thread(r, "LumaGuilds-SecondVault").apply { isDaemon = true }
-    }
+    private val store = SecondVaultStore(repository) { plugin.dataFolder.toPath().resolve("second-vault-recovery") }
 
     enum class Placement { PLACED, LOCKED, ALREADY_PLACED, NEXT_TO_VAULT, FAILED }
     enum class Opening { OPENED, NOT_PLACED, NO_ACCESS }
 
     fun start() {
         repository.spots().forEach { (guild, spot) -> remember(guild, spot) }
+        store.recover()
         spots.forEach { (guildId, spot) ->
             val location = location(spot) ?: return@forEach
             if (location.block.type != Material.CHEST) location.block.type = Material.CHEST
             guildService.getGuild(guildId)?.let { holograms.createHologram(location, hologramText(it)) }
         }
-        flushTask = Bukkit.getScheduler().runTaskTimer(plugin, Runnable { flushDirty() }, 40L, 40L).taskId
+        flushTask = Bukkit.getScheduler().runTaskTimer(plugin, Runnable { flush() }, 40L, 40L).taskId
         logger.info("Restored {} second vaults", spots.size)
     }
 
     fun stop() {
         if (flushTask != -1) Bukkit.getScheduler().cancelTask(flushTask)
-        inventories.keys.forEach { save(it, async = true) }
-        writer.shutdown()
-        if (!writer.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
-            logger.error("Second vault saves did not finish within 10 seconds")
-        }
+        inventories.keys.forEach(::save)
+        store.close()
     }
 
     fun guildAt(location: Location): UUID? = spotOf(location)?.let(byBlock::get)
@@ -145,16 +140,16 @@ class SecondVaultService(
         val title = title(guild)
         inventories[guild.id]?.let { current ->
             if (current.viewers.isNotEmpty() || current.size == capacity && titles[guild.id] == title) return current
-            save(guild.id, async = false)
+            save(guild.id)
             inventories.remove(guild.id)
         }
+        val stored = store.items(guild.id)
         val holder = SecondVaultHolder(guild.id)
         val inventory = Bukkit.createInventory(holder, capacity, title)
         holder.shared = inventory
-        val stored = repository.items(guild.id)
-        val (shown, kept) = SecondVaultSlots.split(stored, capacity)
-        shown.forEach { (slot, data) -> decode(data)?.let { inventory.setItem(slot, it) } }
-        hidden[guild.id] = kept
+        val contents = SecondVaultSlots.arrange(stored, capacity) { slot, data -> decode(guild.id, slot, data) }
+        contents.shown.forEach { (slot, item) -> inventory.setItem(slot, item) }
+        hidden[guild.id] = contents.kept
         inventories[guild.id] = inventory
         titles[guild.id] = title
         return inventory
@@ -182,7 +177,7 @@ class SecondVaultService(
     /** Called when a viewer closes the vault: write now and let the inventory go when nobody is left. */
     fun closed(guildId: UUID, inventory: Inventory) {
         if (inventories[guildId] !== inventory) return
-        save(guildId, async = true)
+        save(guildId)
         if (inventory.viewers.size <= 1) {
             Bukkit.getScheduler().runTask(plugin, Runnable {
                 if (inventory.viewers.isEmpty() && inventories[guildId] === inventory && guildId !in dirty) {
@@ -193,47 +188,71 @@ class SecondVaultService(
         }
     }
 
-    private fun flushDirty() {
-        dirty.toList().forEach { save(it, async = true) }
+    private fun flush() {
+        store.retryFailed()
+        dirty.toList().forEach(::save)
     }
 
-    /** Snapshots on the main thread, then writes off it unless [async] is false. */
-    private fun save(guildId: UUID, async: Boolean) {
-        val inventory = inventories[guildId] ?: run { dirty -= guildId; return }
+    /** Snapshots on the main thread; the store writes off it. */
+    private fun save(guildId: UUID) {
         dirty -= guildId
-        val snapshot = SecondVaultSlots.merge(
-            inventory.contents.withIndex().filter { (_, item) -> item != null && !item.type.isAir }
-                .associate { (slot, item) -> slot to encode(item!!) },
-            hidden[guildId].orEmpty(),
-        )
-        val write = Runnable {
-            runCatching { repository.saveItems(guildId, snapshot) }
-                .onFailure {
-                    logger.error("Could not save second vault items for guild {}; will retry", guildId, it)
-                    dirty += guildId
-                }
+        val inventory = inventories[guildId] ?: return
+        runCatching {
+            SecondVaultSlots.merge(
+                inventory.contents.withIndex().filter { (_, item) -> item != null && !item.type.isAir }
+                    .associate { (slot, item) -> slot to encode(item!!) },
+                hidden[guildId].orEmpty(),
+            )
+        }.onSuccess { store.save(guildId, it) }.onFailure {
+            logger.error("Could not read the open second vault of guild {}; will retry", guildId, it)
+            dirty += guildId
         }
-        val queued = writer.submit(write)
-        if (!async) queued.get()
     }
 
     /**
      * Removes the chest. Items stay stored unless [dropItems], in which case they drop at the chest
-     * and are cleared (REQ-246, same rule as the main vault).
+     * and are cleared (REQ-246, same rule as the main vault). Items that can't be read stay stored,
+     * and nothing drops when the stored items could not be cleared (REQ-318).
      */
     fun remove(guildId: UUID, dropItems: Boolean, clearBlock: Boolean) {
         val spot = spots[guildId] ?: return
         val location = location(spot)
-        inventories[guildId]?.let { inventory ->
-            inventory.viewers.toList().forEach { it.closeInventory() }
-            save(guildId, async = false)
-            inventories.remove(guildId)
-            hidden.remove(guildId)
-        }
+        release(guildId)
         if (dropItems && location != null) {
-            drop(guildId, location)
-            repository.saveItems(guildId, emptyMap())
+            val contents = readAll(guildId)
+            if (store.replaceNow(guildId, contents.kept)) {
+                drop(contents.shown.values, location)
+            } else {
+                logger.error("Kept the second vault items of guild {} stored instead of dropping them", guildId)
+            }
         }
+        removeChest(guildId, location, clearBlock)
+    }
+
+    /** REQ-246: on disband the items drop at the chest, like the main vault, and the records go. */
+    fun disband(guildId: UUID) {
+        runCatching {
+            val location = location(guildId)
+            if (spots.containsKey(guildId)) {
+                release(guildId)
+                // Nobody can open the vault of a guild that is gone, so the items drop whatever happens to the records.
+                if (location != null) drop(readAll(guildId).shown.values, location)
+                removeChest(guildId, location, clearBlock = true)
+            }
+            store.delete(guildId)
+        }.onFailure { logger.error("Could not clear second vault for disbanded guild {}", guildId, it) }
+    }
+
+    /** Closes the vault for everyone and hands its contents to the store. */
+    private fun release(guildId: UUID) {
+        val inventory = inventories[guildId] ?: return
+        inventory.viewers.toList().forEach { it.closeInventory() }
+        save(guildId)
+        inventories.remove(guildId)
+        hidden.remove(guildId)
+    }
+
+    private fun removeChest(guildId: UUID, location: Location?, clearBlock: Boolean) {
         repository.removeSpot(guildId)
         forget(guildId)
         location?.let {
@@ -242,20 +261,13 @@ class SecondVaultService(
         }
     }
 
-    /** REQ-246: on disband the items drop at the chest, like the main vault, and the records go. */
-    fun disband(guildId: UUID) {
-        runCatching {
-            if (spots.containsKey(guildId)) remove(guildId, dropItems = true, clearBlock = true)
-            repository.deleteAll(guildId)
-        }.onFailure { logger.error("Could not clear second vault for disbanded guild {}", guildId, it) }
-    }
-
     fun isViewing(player: Player): Boolean = player.openInventory.topInventory.holder is SecondVaultHolder
 
-    private fun drop(guildId: UUID, location: Location) {
-        repository.items(guildId).values.mapNotNull(::decode).forEach { item ->
-            location.world.dropItemNaturally(location.clone().add(0.5, 0.5, 0.5), item)
-        }
+    private fun readAll(guildId: UUID): SecondVaultSlots.Contents<String, ItemStack> =
+        SecondVaultSlots.read(store.items(guildId)) { slot, data -> decode(guildId, slot, data) }
+
+    private fun drop(items: Collection<ItemStack>, location: Location) {
+        items.forEach { location.world.dropItemNaturally(location.clone().add(0.5, 0.5, 0.5), it) }
     }
 
     private fun remember(guildId: UUID, spot: SecondVaultSpot) {
@@ -277,17 +289,52 @@ class SecondVaultService(
 
     private fun encode(item: ItemStack): String = Base64.getEncoder().encodeToString(item.serializeAsBytes())
 
-    private fun decode(data: String): ItemStack? = runCatching { ItemStack.deserializeBytes(Base64.getDecoder().decode(data)) }
-        .onFailure { logger.warn("Skipping a second vault item that could not be read") }
-        .getOrNull()
+    private fun decode(guildId: UUID, slot: Int, data: String): ItemStack? =
+        runCatching { ItemStack.deserializeBytes(Base64.getDecoder().decode(data)).takeUnless { it.type.isAir } }
+            .onFailure { logger.warn("Item in slot {} of guild {}'s second vault can't be read; it stays stored", slot, guildId, it) }
+            .getOrNull()
 }
 
-/** Pure slot bookkeeping for the second vault (REQ-248). */
+/** Pure slot bookkeeping for the second vault (REQ-248, REQ-318). */
 object SecondVaultSlots {
+    /** Slots from here on hold unreadable items whose own slot was taken by another item. */
+    const val PARKED_FROM = 1000
+
+    /** [shown] are readable items; [kept] is stored data that has to be written back unchanged. */
+    data class Contents<T, I>(val shown: Map<Int, I>, val kept: Map<Int, T>)
+
     /** Splits stored slots into those shown at [capacity] and those kept above it. */
     fun <T> split(stored: Map<Int, T>, capacity: Int): Pair<Map<Int, T>, Map<Int, T>> =
         stored.filterKeys { it in 0 until capacity } to stored.filterKeys { it >= capacity }
 
-    /** What to store: the visible slots plus the kept slots above capacity. */
-    fun <T> merge(visible: Map<Int, T>, kept: Map<Int, T>): Map<Int, T> = kept + visible
+    /** Reads every stored slot; what [decode] can't read is kept. */
+    fun <T, I : Any> read(stored: Map<Int, T>, decode: (Int, T) -> I?): Contents<T, I> {
+        val readable = stored.mapNotNull { (slot, data) -> decode(slot, data)?.let { slot to it } }.toMap()
+        return Contents(readable, stored - readable.keys)
+    }
+
+    /** What to show at [capacity]. A parked item that can be read again goes to a free slot. */
+    fun <T, I : Any> arrange(stored: Map<Int, T>, capacity: Int, decode: (Int, T) -> I?): Contents<T, I> {
+        val (visible, above) = split(stored, capacity)
+        val read = read(visible, decode)
+        val shown = read.shown.toMutableMap()
+        val kept = (above + read.kept).toMutableMap()
+        for ((slot, data) in above.filterKeys { it >= PARKED_FROM }) {
+            val free = (0 until capacity).firstOrNull { it !in shown && it !in kept } ?: break
+            shown[free] = decode(slot, data) ?: continue
+            kept -= slot
+        }
+        return Contents(shown, kept)
+    }
+
+    /** What to store: the visible slots plus the kept ones, which move out of the way when their slot was filled. */
+    fun <T> merge(visible: Map<Int, T>, kept: Map<Int, T>): Map<Int, T> {
+        val merged = (kept - visible.keys + visible).toMutableMap()
+        var parked = PARKED_FROM
+        kept.filterKeys { it in visible }.values.forEach { data ->
+            while (parked in merged) parked++
+            merged[parked] = data
+        }
+        return merged
+    }
 }

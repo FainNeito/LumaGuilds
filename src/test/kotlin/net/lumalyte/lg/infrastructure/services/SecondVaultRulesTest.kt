@@ -55,4 +55,38 @@ class SecondVaultRulesTest {
         assertEquals(mapOf(9 to "c", 40 to "d"), kept)
         assertEquals(mapOf(0 to "x", 9 to "c", 40 to "d"), SecondVaultSlots.merge(mapOf(0 to "x"), kept))
     }
+
+    private fun arrange(stored: Map<Int, String>, capacity: Int, readable: (String) -> Boolean) =
+        SecondVaultSlots.arrange(stored, capacity) { _, data -> data.takeIf(readable) }
+
+    @Test
+    fun `an unreadable item is not shown but written back to its slot (REQ-318)`() {
+        val stored = mapOf(0 to "a", 1 to "broken", 12 to "above")
+        val contents = arrange(stored, 9) { it != "broken" }
+
+        assertEquals(mapOf(0 to "a"), contents.shown)
+        assertEquals(stored, SecondVaultSlots.merge(contents.shown, contents.kept))
+    }
+
+    @Test
+    fun `an unreadable item survives its slot being filled and returns when readable (REQ-318)`() {
+        val kept = arrange(mapOf(0 to "a", 1 to "broken 1", 2 to "broken 2"), 9) { "broken" !in it }.kept
+        val saved = SecondVaultSlots.merge(mapOf(0 to "a", 1 to "new", 2 to "new"), kept)
+        assertEquals(5, saved.size)
+        assertEquals(setOf("broken 1", "broken 2"), saved.filterKeys { it >= SecondVaultSlots.PARKED_FROM }.values.toSet())
+
+        val stillBroken = arrange(saved, 9) { "broken" !in it }
+        assertEquals(saved, SecondVaultSlots.merge(stillBroken.shown, stillBroken.kept))
+
+        val fixed = arrange(saved, 9) { true }
+        assertEquals(setOf("broken 1", "broken 2"), setOf(fixed.shown[3], fixed.shown[4]))
+        assertEquals(emptyMap(), fixed.kept)
+    }
+
+    @Test
+    fun `a parked item waits while the vault is full (REQ-318)`() {
+        val stored = mapOf(0 to "a", 1 to "b", SecondVaultSlots.PARKED_FROM to "parked")
+        val contents = arrange(stored, 2) { true }
+        assertEquals(stored, SecondVaultSlots.merge(contents.shown, contents.kept))
+    }
 }
