@@ -6,8 +6,8 @@ import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.persistence.PlayerNotificationPreferenceRepository
 import net.lumalyte.lg.application.services.MemberService
 import net.lumalyte.lg.domain.entities.Member
-import org.bukkit.Location
-import org.bukkit.Sound
+import net.kyori.adventure.sound.Sound
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.metadata.MetadataValue
@@ -135,18 +135,17 @@ class GuildLoginNotificationServiceBukkitTest {
         every {
             toastSender.show(any(), any(), any(), any(), any(), ToastFrame.TASK)
         } returns false
-        val location = mockk<Location>()
-        every { recipient.location } returns location
         every { recipient.sendActionBar(any<Component>()) } just Runs
         every {
-            recipient.playSound(location, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.35f, 1.35f)
+            recipient.playSound(any<Sound>())
         } just Runs
 
         service().onPlayerJoin(joinerId)
 
         verify(exactly = 1) { recipient.sendActionBar(any<Component>()) }
-        verify(exactly = 1) {
-            recipient.playSound(location, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.35f, 1.35f)
+        // The later cues need the scheduler, which this test doesn't start.
+        verify(exactly = GuildUiSounds.MEMBER_LOGIN.count { it.delayTicks == 0L }) {
+            recipient.playSound(any<Sound>())
         }
     }
 

@@ -1,8 +1,10 @@
 package net.lumalyte.lg.application.services
 
 import net.lumalyte.lg.config.PrestigeFanfareConfig
+import net.lumalyte.lg.domain.rewards.FanfareAudience
 import net.lumalyte.lg.domain.rewards.FanfareCue
 import net.lumalyte.lg.domain.rewards.PrestigeCompletion
+import net.lumalyte.lg.domain.rewards.PrestigeFanfareScore
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
@@ -39,6 +41,8 @@ class PrestigeFanfareTest {
     private fun completion(tier: Int) =
         PrestigeCompletion(UUID.randomUUID(), guild, memberA, tier, "bank-1", Instant.now(), false)
 
+    private fun cueCount(tier: Int) = PrestigeFanfareScore.cues(tier, FanfareAudience.MEMBERS).size
+
     private fun fanfare(stage: Stage, config: PrestigeFanfareConfig = PrestigeFanfareConfig()) = PrestigeFanfare(
         settings = { config },
         members = { if (it == guild) setOf(memberA, memberB, offlineMember) else emptySet() },
@@ -52,13 +56,14 @@ class PrestigeFanfareTest {
         fanfare(stage).prestiged(completion(2))
         stage.runAll()
 
-        assertEquals(5, stage.played.count { it.first == memberA })
-        assertEquals(5, stage.played.count { it.first == memberB })
-        assertEquals(5, stage.played.count { it.first == outsider })
+        val expected = cueCount(2)
+        assertEquals(expected, stage.played.count { it.first == memberA })
+        assertEquals(expected, stage.played.count { it.first == memberB })
+        assertEquals(expected, stage.played.count { it.first == outsider })
         assertTrue(stage.played.filter { it.first == outsider }.all { it.second.volume <= 0.3f })
         assertTrue(stage.played.none { it.first == offlineMember })
         assertEquals(setOf(Triple(memberA, 2, "Everlights"), Triple(memberB, 2, "Everlights")), stage.titles.toSet())
-        assertEquals(0.849f, stage.played.first { it.first == memberA }.second.pitch)
+        assertEquals("block.note_block.bell", stage.played.first { it.first == memberA }.second.sound)
     }
 
     @Test
@@ -70,9 +75,9 @@ class PrestigeFanfareTest {
         stage.onlinePlayers.remove(memberB)
         stage.runAll()
         assertEquals(beforeLeaving, stage.played.count { it.first == memberB })
-        assertEquals(2, beforeLeaving)
+        assertEquals(4, beforeLeaving, "two bells with their pling layer")
         assertTrue(stage.played.filter { it.first == memberA }.all { it.second.tick in 0..9 })
-        assertEquals(5, stage.played.count { it.first == memberA })
+        assertEquals(cueCount(1), stage.played.count { it.first == memberA })
     }
 
     @Test
@@ -108,9 +113,9 @@ class PrestigeFanfareTest {
         assertEquals(1, stage.lastFrames)
         assertEquals(setOf(Triple(memberB, 3, "Everlights")), stage.titles.toSet())
         assertTrue(stage.frames.none { it.first != memberA })
-        // the animated member hears the shatter and the same fanfare 7 ticks later
-        assertEquals(6, stage.played.count { it.first == memberA })
-        assertEquals(5, stage.played.count { it.first == memberB })
+        // the animated member also hears the old badge shatter
+        assertEquals(cueCount(3) + 1, stage.played.count { it.first == memberA })
+        assertEquals(cueCount(3), stage.played.count { it.first == memberB })
     }
 
     @Test

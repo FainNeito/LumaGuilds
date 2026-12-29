@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
 import net.lumalyte.lg.utils.NexoItemProvider
@@ -214,7 +216,7 @@ class OutgoingRequestsMenu(
             }
 
             player.sendMessage(lang.msg("menu.outgoing_requests.feedback.cancelled", "type" to typeName, "guild" to guildName))
-            player.playSound(player.location, org.bukkit.Sound.UI_BUTTON_CLICK, 1.0f, 0.8f)
+            player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 0.8f)
 
             // Notify the other guild
             notifyGuildMembers(relation.getOtherGuild(guild.id), lang.msg("menu.outgoing_requests.notification.cancelled", "guild" to guild.name, "type" to typeName))
@@ -223,7 +225,7 @@ class OutgoingRequestsMenu(
             open()
         } else {
             player.sendMessage(lang.msg("menu.outgoing_requests.feedback.cancel_failed"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             open()
         }
     }

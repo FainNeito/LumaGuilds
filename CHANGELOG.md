@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### New guild sounds
+
+- 18 guild sounds are new, all mixed from sounds already in Minecraft, so nobody needs to download anything: winning a
+  war, war kills, level ups, big quests, home teleports, member logins, announcements, the vault, the bank, leaving or
+  disbanding a guild, ending an alliance and the menus.
+- Every prestige now has its own sound, growing from Prestige I to Prestige VI.
+- A bank deposit or withdrawal, and a refused one, plays its sound once instead of twice.
+- Staff can hear them all with `/lumaguilds sounds`.
+
 ### Vault chests, old vault spots and copper golems
 
 - A normal chest placed where a guild vault used to be works again: it can be opened and used by hoppers, and it is no

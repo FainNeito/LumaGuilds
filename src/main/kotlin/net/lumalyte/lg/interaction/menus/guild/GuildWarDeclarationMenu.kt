@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.domain.values.WarDeclarationBlock
 import net.lumalyte.lg.infrastructure.i18n.plain
 import net.lumalyte.lg.utils.inventoryframework.addPane
@@ -74,7 +76,7 @@ class GuildWarDeclarationMenu(
         // Check permissions first
         if (!memberService.hasPermission(player.uniqueId, guild.id, RankPermission.DECLARE_WAR)) {
             player.sendMessage(lang.msg("menu.war_declaration.feedback.no_permission"))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -82,7 +84,7 @@ class GuildWarDeclarationMenu(
         if (guild.mode == GuildMode.PEACEFUL) {
             player.sendMessage(lang.msg("menu.war_declaration.feedback.peaceful"))
             player.sendMessage(lang.msg("menu.war_declaration.feedback.switch_hostile"))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -300,7 +302,7 @@ class GuildWarDeclarationMenu(
         pane.addItem(GuiItem(item) {
             if (!available) {
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.rated_unavailable"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return@GuiItem
             }
             selectedRated = !selectedRated
@@ -354,11 +356,11 @@ class GuildWarDeclarationMenu(
                 if (amountToAdd > 0 && wagerAmount + amountToAdd <= guildBalance) {
                     wagerAmount += amountToAdd
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.wager_added", "amount" to amountToAdd))
-                    player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
                     open() // Refresh menu
                 } else {
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.insufficient_funds"))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 }
             }
             pane.addItem(add10GuiItem, 5, 2)
@@ -374,11 +376,11 @@ class GuildWarDeclarationMenu(
                 if (amountToAdd > 0 && wagerAmount + amountToAdd <= guildBalance) {
                     wagerAmount += amountToAdd
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.wager_added", "amount" to amountToAdd))
-                    player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
                     open() // Refresh menu
                 } else {
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.insufficient_funds"))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 }
             }
             pane.addItem(add25GuiItem, 6, 2)
@@ -399,7 +401,7 @@ class GuildWarDeclarationMenu(
                     open() // Refresh menu
                 } else {
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.no_funds"))
-                    player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 }
             }
             pane.addItem(wagerAllGuiItem, 7, 2)
@@ -424,10 +426,10 @@ class GuildWarDeclarationMenu(
                     } else if (enemyBalance > 0 && guildBalance < enemyBalance) {
                         player.sendMessage(lang.msg("menu.war_declaration.feedback.match_insufficient"))
                         player.sendMessage(lang.msg("menu.war_declaration.feedback.need_have", "need" to enemyBalance, "have" to guildBalance))
-                        player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                        player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     } else {
                         player.sendMessage(lang.msg("menu.war_declaration.feedback.enemy_no_funds"))
-                        player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                        player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     }
                 }
                 pane.addItem(wagerEnemyGuiItem, 7, 3)
@@ -444,7 +446,7 @@ class GuildWarDeclarationMenu(
                     val removedAmount = wagerAmount
                     wagerAmount = 0
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.wager_removed", "amount" to removedAmount))
-                    player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.MENU_CLICK)
                     open() // Refresh menu
                 }
                 pane.addItem(removeGuiItem, 8, 2)
@@ -569,7 +571,7 @@ class GuildWarDeclarationMenu(
             if (canDeclare && !hasActiveWar) {
                 declareWar()
             } else {
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
         pane.addItem(guiItem, 4, 4)
@@ -584,7 +586,7 @@ class GuildWarDeclarationMenu(
             if (existingWar != null) {
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.active_war", "guild" to target.name))
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.end_current_war"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -594,7 +596,7 @@ class GuildWarDeclarationMenu(
             if (existingDeclarations.isNotEmpty()) {
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.pending", "guild" to target.name))
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.await_decision"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -602,7 +604,7 @@ class GuildWarDeclarationMenu(
             val block = warService.declarationBlock(guild.id, target.id)
             if (block != null) {
                 player.sendMessage(blockMessage(block, target.name))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -635,7 +637,7 @@ class GuildWarDeclarationMenu(
                     player.sendMessage(lang.msg("menu.war_declaration.feedback.wager_escrow", "amount" to wagerAmount))
                 }
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.must_accept"))
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
 
                 // Close menu and return to war management
                 player.closeInventory()
@@ -646,13 +648,13 @@ class GuildWarDeclarationMenu(
                 return
             } else {
                 player.sendMessage(lang.msg("menu.war_declaration.feedback.send_failed"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.war_declaration.feedback.error", "error" to (e.message ?: lang.raw("general.unknown"))))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -674,7 +676,7 @@ class GuildWarDeclarationMenu(
 
     private fun selectTargetGuild(target: Guild) {
         targetGuild = target
-        player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
         open() // Refresh to show configuration
     }
 
@@ -704,7 +706,7 @@ class GuildWarDeclarationMenu(
             val next = durations.firstOrNull { it > selectedDuration }
             if (next == null) objectiveBased = true else selectedDuration = next
         }
-        player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
     }
 
     private fun cycleWagerAmount(maxWager: Int) {
@@ -713,7 +715,7 @@ class GuildWarDeclarationMenu(
         val currentIndex = wagerOptions.indexOf(wagerAmount)
         val nextIndex = if (currentIndex == -1 || currentIndex >= wagerOptions.size - 1) 0 else currentIndex + 1
         wagerAmount = wagerOptions[nextIndex]
-        player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
     }
 
     private fun cycleKillTarget() {
@@ -731,7 +733,7 @@ class GuildWarDeclarationMenu(
             description = "Kill $newTarget enemy players"
         ))
         
-        player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.2f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 1.2f)
     }
 
     private fun openObjectivesMenu() {

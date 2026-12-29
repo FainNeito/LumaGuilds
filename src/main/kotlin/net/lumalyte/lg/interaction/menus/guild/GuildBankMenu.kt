@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.infrastructure.services.playGuildSound
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 
@@ -70,10 +72,6 @@ class GuildBankMenu(
     private var loadingSlots = mutableListOf<Pair<Int, Int>>()
 
     // Sound and animation constants
-    private val BUTTON_CLICK_SOUND = Sound.UI_BUTTON_CLICK
-    private val SUCCESS_SOUND = Sound.ENTITY_EXPERIENCE_ORB_PICKUP
-    private val ERROR_SOUND = Sound.ENTITY_VILLAGER_NO
-    private val COIN_SOUND = Sound.ENTITY_ITEM_PICKUP
 
     // Animation constants
     private val ANIMATION_DURATION = 20L // ticks
@@ -398,7 +396,7 @@ class GuildBankMenu(
         lastTransactionTime = currentTime
 
         // Play button click sound
-        player.playSound(player.location, BUTTON_CLICK_SOUND, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
 
         val actualAmount: Int = if (!isDeposit) {
             withdrawalAction.resolveAmount(amount)
@@ -435,17 +433,11 @@ class GuildBankMenu(
                             // Animate balance change
                             animateBalanceChange(currentBalance, bankService.getBalance(guild.id).toLong())
 
-                            // Play success sound and visual feedback
-                            player.playSound(player.location, SUCCESS_SOUND, 1.0f, 1.5f)
-                            player.playSound(player.location, COIN_SOUND, 1.0f, 1.2f)
-
                             // Update UI
                             refreshBalance()
                             gui.update()
-                        } else {
-                            // Play error sound
-                            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
                         }
+                        // handleDeposit and handleWithdrawal already played the coin or denied sound.
                     }
                 }.runTask(net.lumalyte.lg.common.PluginKeys.getPlugin())
             }
@@ -818,7 +810,6 @@ class GuildBankMenu(
      * Enhanced button click feedback with sound and visual effects
      */
     private fun createEnhancedButton(material: Material, name: Component, lore: List<Component>,
-                                   clickSound: Sound = BUTTON_CLICK_SOUND,
                                    clickAction: () -> Unit): GuiItem {
         val item = createMenuItem(material, name, lore)
 
@@ -826,7 +817,7 @@ class GuildBankMenu(
             event.isCancelled = true
 
             // Play click sound
-            player.playSound(player.location, clickSound, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_CLICK)
 
             // Visual feedback - briefly change item appearance
             val feedbackItem = createMenuItem(
@@ -855,8 +846,8 @@ class GuildBankMenu(
     /**
      * Enhanced error handling with visual feedback
      */
-    private fun showErrorFeedback(message: Component, sound: Sound = ERROR_SOUND, retryable: Boolean = true) {
-        player.playSound(player.location, sound, 1.0f, 0.8f)
+    private fun showErrorFeedback(message: Component, retryable: Boolean = true) {
+        player.playGuildSound(GuildUiSounds.MENU_DENIED)
 
         // Flash red overlay on the balance display
         val errorItem = createMenuItem(
@@ -880,7 +871,7 @@ class GuildBankMenu(
      * Enhanced success feedback with celebration effects
      */
     private fun showSuccessFeedback(message: Component, amount: Long) {
-        player.playSound(player.location, SUCCESS_SOUND, 1.0f, 1.5f)
+        player.playGuildSound(GuildUiSounds.BANK_COINS)
 
         // Create celebration particles (visual effect)
         val location = player.location
@@ -935,7 +926,7 @@ class GuildBankMenu(
         val amount = parseCustomAmount(input)
         if (amount == null) {
             player.sendMessage(lang.msg("menu.bank.feedback.positive_amount_required"))
-            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         } else {
             processCustomAmount(type, amount)
         }
@@ -980,7 +971,7 @@ class GuildBankMenu(
         } catch (e: Exception) {
             // Menu operation - catching all exceptions to prevent UI failure
             player.sendMessage(lang.msg("menu.bank.feedback.processing_error", "reason" to e.message))
-            player.playSound(player.location, ERROR_SOUND, 1.0f, 0.8f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 

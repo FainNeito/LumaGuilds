@@ -1,5 +1,7 @@
 package net.lumalyte.lg.infrastructure.listeners
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
@@ -235,7 +237,7 @@ class VaultProtectionListener(
                 event.isCancelled = true
             player.sendMessage(lang.msg("notification.vault.failed_header"))
             player.sendMessage(lang.msg("notification.vault.placement.failed", "reason" to placeResult.message))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 logger.error("Failed to place vault for ${guild.name}: ${placeResult.message}")
             }
         }
@@ -271,13 +273,13 @@ class VaultProtectionListener(
                 is net.lumalyte.lg.application.services.VaultResult.Success -> {
                     player.sendMessage(lang.msg("notification.vault.open.success_header"))
                     player.sendMessage(lang.msg("notification.vault.open.success", "guild" to guild.name))
-                    player.playSound(player.location, org.bukkit.Sound.BLOCK_ENDER_CHEST_OPEN, 1.0f, 1.0f)
+                    player.playGuildSound(GuildUiSounds.VAULT_OPEN)
                     logger.debug("Opened custom vault inventory for ${player.name} (guild: ${guild.name}, capacity: ${vaultService.getPermanentCapacityForGuild(guild)} slots)")
                 }
                 is net.lumalyte.lg.application.services.VaultResult.Failure -> {
                     player.sendMessage(lang.msg("notification.vault.failed_header"))
                     player.sendMessage(lang.msg("notification.vault.open.failed", "reason" to result.message))
-                    player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+                    player.playGuildSound(GuildUiSounds.MENU_DENIED)
                     logger.warn("Failed to open vault for ${player.name}: ${result.message}")
                 }
             }

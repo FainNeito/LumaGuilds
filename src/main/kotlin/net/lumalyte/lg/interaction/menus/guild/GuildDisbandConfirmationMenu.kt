@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.badgersmc.nexus.i18n.LangService
@@ -19,7 +21,6 @@ import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import net.lumalyte.lg.utils.NexoItemProvider
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -91,12 +92,12 @@ class GuildDisbandConfirmationMenu(
             val success = guildService.disbandGuild(guild.id, player.uniqueId)
             if (success) {
                 player.sendMessage(lang.msg("menu.guild_confirmation.disband.feedback.success", "guild" to guild.name))
-                player.playSound(player.location, Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.GUILD_DISBANDED)
                 player.closeInventory()
                 menuNavigator.clearMenuStack()
             } else {
                 player.sendMessage(lang.msg("menu.guild_confirmation.disband.feedback.failure"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }, 3, 2)
 

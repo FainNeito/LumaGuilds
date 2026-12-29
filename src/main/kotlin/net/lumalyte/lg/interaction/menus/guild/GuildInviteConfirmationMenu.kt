@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.utils.GuildPlayerPresence
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
@@ -20,7 +22,6 @@ import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -181,7 +182,7 @@ class GuildInviteConfirmationMenu(
 
         // Send invitation message
         player.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.sent", "player" to targetPlayer.name))
-        player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.5f)
+        player.playGuildSound(GuildUiSounds.MENU_SUCCESS, volume = 0.5f)
 
         targetPlayer.sendMessage("")
         targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.received_header"))
@@ -196,7 +197,7 @@ class GuildInviteConfirmationMenu(
         targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.accept", "guild" to currentGuild.name))
         targetPlayer.sendMessage(lang.msg("menu.guild_confirmation.invite.feedback.decline", "guild" to currentGuild.name))
         targetPlayer.sendMessage("")
-        targetPlayer.playSound(targetPlayer.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+        targetPlayer.playGuildSound(GuildUiSounds.MENU_CONFIRM)
 
         // Return to member management menu
         menuNavigator.goBack()

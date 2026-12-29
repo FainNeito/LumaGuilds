@@ -621,7 +621,7 @@ Design, decisions and evidence: [the prestige advancements plan](plans/2026-11-0
 **Event-driven.** WHEN a guild whose prestige count is at least 1 is disbanded THE SYSTEM SHALL, in the same transaction as the deletion, record the guild's id, its name and prestige count at that moment and the disband time, SHALL keep its prestige receipts and gold journal, and SHALL keep every server-first it holds, so that `PrestigeHistory` can still name it as disbanded. A disband that fails SHALL record nothing. Re-founding a guild with the same name SHALL create a new guild with no prestige history.
 
 ### REQ-164
-**Event-driven.** WHEN a prestige is newly committed and the prestige fanfare is enabled THE SYSTEM SHALL play, from vanilla sounds only and scheduled in server ticks after the public announcement, the member fanfare to that guild's online members (three rising note-block bells, F A C, leading into the vanilla challenge-complete chime with a high F bell on it, all pitched 0.9 so the bells sit in the chime's key; the same for every tier), SHALL show those members a title naming the prestige tier and the guild, and, WHILE the server-wide option is on, SHALL play the same fanfare at no more than 0.3 volume to every other online player. A player who logs out during the fanfare SHALL simply stop receiving its remaining cues, a replayed prestige receipt SHALL NOT play it again, and no failure in the fanfare SHALL affect the prestige.
+**Event-driven.** WHEN a prestige is newly committed and the prestige fanfare is enabled THE SYSTEM SHALL play, from vanilla sounds only and scheduled in server ticks after the public announcement, that tier's fanfare (REQ-322) to that guild's online members, SHALL show those members a title naming the prestige tier and the guild, and, WHILE the server-wide option is on, SHALL play the same fanfare at 30% volume to every other online player. A player who logs out during the fanfare SHALL simply stop receiving its remaining cues, a replayed prestige receipt SHALL NOT play it again, and no failure in the fanfare SHALL affect the prestige.
 
 ### REQ-165
 **Ubiquitous.** THE SYSTEM SHALL show every prestige tier and prestige count it puts in front of players (the server-wide prestige announcement, the prestige-applied message, the Java and Bedrock progression and prestige menus, and the Chronicle prestige page) as a Roman numeral from I to VI, with a count of zero shown as 0; counts of things other than prestige tiers, such as home slots, SHALL stay as ordinary numbers.
@@ -932,7 +932,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 ## Prestige rank-up animation
 
 ### REQ-251
-**Event-driven.** WHEN a guild prestiges, THE SYSTEM SHALL show each online member who can see it the rank-up animation from the Enthusia pack, one frame per tick for 64 frames (old badge shatters, the four-point star flashes, the new tier badge appears, "PRESTIGE N" wipes in), with the guild name as the subtitle once the title has appeared, hold the last frame for 2.5 seconds and fade it out, and SHALL play the members' fanfare 7 ticks after the animation starts with a shatter sound when the old badge breaks (tiers II to VI).
+**Event-driven.** WHEN a guild prestiges, THE SYSTEM SHALL show each online member who can see it the rank-up animation from the Enthusia pack, one frame per tick for 64 frames (old badge shatters, the four-point star flashes, the new tier badge appears, "PRESTIGE N" wipes in), with the guild name as the subtitle once the title has appeared, hold the last frame for 2.5 seconds and fade it out, and SHALL play that tier's sound with its shatter on tick 11, when the old badge breaks (tiers II to VI), and its main hit on tick 16, when the new badge appears.
 
 ### REQ-252
 **Unwanted behaviour.** IF a member is on Bedrock, the pack's `guild_prestige_rankup_v1` contract glyph does not resolve, or `progression.prestige.fanfare.member_animation` is false, THEN THE SYSTEM SHALL show that member the plain prestige title and fanfare instead.
@@ -1017,7 +1017,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 ### REQ-300
 **Ubiquitous.** THE SYSTEM SHALL work out a guild's combined playtime from each member's stored play ticks, reading online members live and storing a member's value when they join and when they leave, and SHALL NOT read an offline player's statistics while totalling a guild. A member with no stored value (for example every member on the first start after upgrading, or an offline player added to a guild) SHALL be read on the server thread by a backfill limited to about 2 ms and 4 players every 2 ticks, reading members a guild is waiting on first; until all of a guild's members are known, THE SYSTEM SHALL leave that guild's combined-playtime progress and payouts as they were.
 ### REQ-281
-**Event-driven.** WHEN a guild-home or allied-home teleport lands, THE SYSTEM SHALL play the message studio's "Quiet portal" cue to that player only: entity.enderman.teleport (volume 0.13, pitch 1.3), then block.note_block.harp (volume 0.23, pitch 1.1) five ticks later. Staff SHALL be able to audition it with `/lumaguilds sounds home-teleport`.
+**Event-driven.** WHEN a guild-home or allied-home teleport lands, THE SYSTEM SHALL play the home arrival sound (a teleport shimmer with a quiet harp and chime landing, REQ-321) to that player only. Staff SHALL be able to audition it with `/lumaguilds sounds home-teleport`.
 ### REQ-280
 **Unwanted behaviour.** IF a guild moment's sound would be stopped before it finishes, THEN THE SYSTEM SHALL let it ring out instead, because Minecraft can't fade a playing sound and stopping one by name is a hard cut that also silences the player's own copies of it (crits, level-ups). The war call and defeat SHALL not use the wither-spawn roar, which played as low background noise; a low bass note gives the weight instead.
 ### REQ-277
@@ -1033,7 +1033,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 **Unwanted behaviour.** IF a guild moment's sound would be stopped before it finishes, THEN THE SYSTEM SHALL let it ring out instead, because Minecraft can't fade a playing sound and stopping one by name is a hard cut that also silences the player's own copies of it (crits, level-ups). The war call and defeat SHALL not use the wither-spawn roar, which played as low background noise; a low bass note gives the weight instead.
 
 ### REQ-281
-**Event-driven.** WHEN a guild-home or allied-home teleport lands, THE SYSTEM SHALL play the message studio's "Quiet portal" cue to that player only: entity.enderman.teleport (volume 0.13, pitch 1.3), then block.note_block.harp (volume 0.23, pitch 1.1) five ticks later. Staff SHALL be able to audition it with `/lumaguilds sounds home-teleport`.
+**Event-driven.** WHEN a guild-home or allied-home teleport lands, THE SYSTEM SHALL play the home arrival sound (a teleport shimmer with a quiet harp and chime landing, REQ-321) to that player only. Staff SHALL be able to audition it with `/lumaguilds sounds home-teleport`.
 
 ### REQ-282
 **Ubiquitous.** THE SYSTEM SHALL show a Hall statue's nameplate still, facing the front of the statue like its prestige badge, rather than turning to follow each viewer.
@@ -1142,3 +1142,12 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-320
 **Event-driven.** WHEN a copper golem looks for a chest to put items into, THE SYSTEM SHALL refuse both kinds of guild vault chest.
+
+### REQ-321
+**Ubiquitous.** THE SYSTEM SHALL play the layered guild sounds Fain picked, built from vanilla Minecraft 26.2 sounds only, for: war victory, war kill, guild level up, big quest completed, home arrival, member login, announcement, vault opening, bank deposit and withdrawal, leaving or disbanding a guild, ending an alliance, and menu click, confirm, success and denied. The declaration of war, war start, war defeat, enemy declared, alliance formed, peace request and peace sounds SHALL stay as they were. The live events and `/lumaguilds sounds` SHALL read the same definitions, each sound SHALL reach only the player it is for, and a sound that fails to play SHALL NOT affect the action it belongs to. (Fain's picks, 2026-12-29.)
+
+### REQ-322
+**Event-driven.** WHEN a guild prestiges, THE SYSTEM SHALL play a different sound for each tier: Prestige I is the bell climb into the challenge chime, II to V each add layers to it, and VI is a trident rush into the end portal opening. Members without the rank-up animation SHALL hear the same sound without the badge shatter, starting right away. (I and VI are Fain's picks, 2026-12-29; II to V await his listen.)
+
+### REQ-323
+**Event-driven.** WHEN a guild finishes a headline or conditioned weekly quest, THE SYSTEM SHALL play the quest sound's lead-in and show the toast on the tick of its challenge chime. Because Java clients play that chime themselves with a challenge toast, THE SYSTEM SHALL NOT send it too, except to a player whose toast can't be shown.

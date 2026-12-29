@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.bedrock
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.LfgService
@@ -9,7 +11,6 @@ import net.lumalyte.lg.domain.entities.GuildMode
 import net.lumalyte.lg.infrastructure.i18n.bedrock
 import net.lumalyte.lg.interaction.menus.MenuNavigator
 import org.bukkit.Bukkit
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.geysermc.cumulus.form.Form
@@ -56,7 +57,7 @@ class BedrockLfgBrowserMenu(
         pageGuilds.forEach { guild ->
             builder = builder.button(guildButton(guild))
             actions += {
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK)
                 bedrockNavigator.openMenu(
                     menuFactory.createJoinRequirementsMenu(menuNavigator, player, guild)
                 )

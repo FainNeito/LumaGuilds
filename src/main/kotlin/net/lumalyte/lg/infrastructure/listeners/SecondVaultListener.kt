@@ -1,5 +1,7 @@
 package net.lumalyte.lg.infrastructure.listeners
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.badgersmc.nexus.i18n.LangService
 import net.lumalyte.lg.application.services.ConfigService
 import net.lumalyte.lg.application.services.GuildService
@@ -79,7 +81,7 @@ class SecondVaultListener(
     private fun deny(event: BlockPlaceEvent, player: Player, message: net.kyori.adventure.text.Component) {
         event.isCancelled = true
         player.sendMessage(message)
-        player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1f, 0.9f)
+        player.playGuildSound(GuildUiSounds.MENU_DENIED)
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -100,7 +102,7 @@ class SecondVaultListener(
 
     fun open(player: Player, guild: net.lumalyte.lg.domain.entities.Guild) {
         when (secondVault.open(player, guild)) {
-            SecondVaultService.Opening.OPENED -> player.playSound(player.location, Sound.BLOCK_ENDER_CHEST_OPEN, 1f, 1f)
+            SecondVaultService.Opening.OPENED -> player.playGuildSound(GuildUiSounds.VAULT_OPEN)
             SecondVaultService.Opening.NOT_PLACED -> player.sendMessage(lang.msg("second_vault.open.not_placed"))
             SecondVaultService.Opening.NO_ACCESS -> player.sendMessage(lang.msg("notification.vault.inventory.access_denied"))
         }
@@ -181,7 +183,7 @@ class SecondVaultListener(
         if (RankPermission.DEPOSIT_TO_VAULT in required && !secondVault.unlocked(holder.guildId)) {
             event.isCancelled = true
             player.sendMessage(lang.msg("second_vault.withdraw_only"))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 0.6f, 1f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED, volume = 0.6f)
             return
         }
         if (required.isNotEmpty()) secondVault.changed(holder.guildId)

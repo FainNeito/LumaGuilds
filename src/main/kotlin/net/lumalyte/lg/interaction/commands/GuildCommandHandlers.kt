@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.commands
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import com.mojang.brigadier.arguments.StringArgumentType
 import net.badgersmc.nexus.i18n.LangService
 import net.kyori.adventure.text.Component
@@ -1024,7 +1026,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             val success = guildService.setEmoji(guild.id, null, playerId)
             if (success) {
                 player.sendMessage(lang.msg("command.migrated.guild.emoji.guild_emoji_cleared_successfully"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
             } else {
                 player.sendMessage(lang.msg("command.migrated.guild.emoji.failed_to_clear_emoji_please_try_again"))
             }
@@ -1061,7 +1063,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (success) {
             player.sendMessage(lang.msg("command.migrated.guild.emoji.guild_emoji_updated_successfully"))
             player.sendMessage(lang.msg("command.migrated.guild.emoji.new_emoji", "emoji" to emoji))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.emoji.failed_to_save_emoji_please_try_again"))
         }
@@ -1651,7 +1653,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (currentGuilds.isNotEmpty()) {
             player.sendMessage(lang.msg("command.migrated.guild.join.you_are_already_in_a_guild"))
             player.sendMessage(lang.msg("command.migrated.guild.join.use_guild_leave_to_leave_your_current"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1661,7 +1663,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (guild == null) {
             player.sendMessage(lang.msg("command.migrated.guild.join.guild_doesn_t_exist", "guild" to guildName))
             player.sendMessage(lang.msg("command.migrated.guild.join.check_guild_list_to_see_available_guilds"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1695,7 +1697,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             player.sendMessage(lang.msg("command.migrated.guild.join.you_don_t_have_an_invitation_to", "guild" to guildName))
             player.sendMessage(lang.msg("command.migrated.guild.join.this_guild_is_invite_only_ask_a"))
             player.sendMessage(lang.msg("command.migrated.guild.join.check_guild_invites_to_see_your_pending"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1705,7 +1707,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (guild.id != guildId) {
             player.sendMessage(lang.msg("command.migrated.guild.join.that_guild_no_longer_exists"))
             net.lumalyte.lg.infrastructure.services.GuildInvitationManager.removeInvite(playerId, guildId)
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1726,7 +1728,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
 
         if (lowestRank == null) {
             player.sendMessage(lang.msg("command.migrated.guild.joinguilddirectly.guild_has_no_ranks_configured_please_contact"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1746,7 +1748,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             player.sendMessage(lang.msg("command.migrated.guild.joinguilddirectly.rank", "lowest_rank" to lowestRank.name))
             player.sendMessage(lang.msg("onboarding.member_overview_hint"))
             player.sendMessage(lang.msg("command.common.blank_line"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.5f)
+            player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
 
             // Notify guild members
             val guildMembers = memberService.getGuildMembers(guildId)
@@ -1755,20 +1757,20 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
                     val memberPlayer = player.server.getPlayer(member.playerId)
                     if (memberPlayer != null && memberPlayer.isOnline) {
                         memberPlayer.sendMessage(lang.msg("command.migrated.guild.joinguilddirectly.has_joined_the_guild", "player" to player.name))
-                        memberPlayer.playSound(memberPlayer.location, org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 1.2f)
+                        memberPlayer.playGuildSound(GuildUiSounds.MENU_CONFIRM, volume = 0.5f)
                     }
                 }
             }
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.joinguilddirectly.failed_to_join_guild_please_contact_an"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
     fun onList(player: Player) {
         val menuNavigator = MenuNavigator(player)
         menuNavigator.openMenu(menuFactory.createGuildListMenu(menuNavigator, player))
-        player.playSound(player.location, org.bukkit.Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
     }
 
     fun onLfg(player: Player) {
@@ -1776,7 +1778,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         val menuNavigator = net.lumalyte.lg.interaction.menus.MenuNavigator(player)
 
         menuNavigator.openMenu(menuFactory.createLfgBrowserMenu(menuNavigator, player))
-        player.playSound(player.location, org.bukkit.Sound.UI_BUTTON_CLICK, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK)
     }
 
     /** Declines an invitation still visible to this player after personal block filtering. */
@@ -1792,7 +1794,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (invite == null) {
             player.sendMessage(lang.msg("command.migrated.guild.join.you_don_t_have_an_invitation_to", "guild" to guildName))
             player.sendMessage(lang.msg("command.migrated.guild.join.check_guild_invites_to_see_your_pending"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1802,7 +1804,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         net.lumalyte.lg.infrastructure.services.GuildInvitationManager.removeInvite(playerId, guildId)
 
         player.sendMessage(lang.msg("command.migrated.guild.decline.you_declined_the_invitation_to_join", "actual_guild_name" to actualGuildName))
-        player.playSound(player.location, org.bukkit.Sound.UI_BUTTON_CLICK, 1.0f, 0.8f)
+        player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 0.8f)
     }
 
     /**
@@ -1857,7 +1859,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
 
         if (invites.isEmpty()) {
             player.sendMessage(lang.msg("command.migrated.guild.invites.you_have_no_pending_guild_invitations"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -1870,7 +1872,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             player.sendMessage(lang.msg("command.migrated.guild.invites.decline_guild_decline", "guild" to guildName))
             player.sendMessage(lang.msg("command.common.blank_line"))
         }
-        player.playSound(player.location, org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f)
+        player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
     }
 
     // REQ-194: /g ban <player> [confirm]. Without confirm it only says what will happen.
@@ -1999,7 +2001,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         val guilds = guildService.getPlayerGuilds(playerId)
         if (guilds.isEmpty()) {
             player.sendMessage(lang.msg("command.migrated.guild.rename.you_are_not_in_a_guild"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -2016,7 +2018,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
                 // No other members - owner must disband
                 player.sendMessage(lang.msg("command.migrated.guild.leave.you_are_the_only_member_of_this"))
                 player.sendMessage(lang.msg("command.migrated.guild.leave.use_guild_disband_to_delete_the_guild"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -2056,7 +2058,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
 
         if (success) {
             player.sendMessage(lang.msg("command.migrated.guild.leave.you_have_left", "guild" to guild.name))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.5f, 1.0f)
+            player.playGuildSound(GuildUiSounds.GUILD_LEFT)
 
             // Notify guild members
             val guildMembers = memberService.getGuildMembers(guild.id)
@@ -2064,12 +2066,12 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
                 val memberPlayer = player.server.getPlayer(member.playerId)
                 if (memberPlayer != null && memberPlayer.isOnline) {
                     memberPlayer.sendMessage(lang.msg("command.migrated.guild.leave.has_left_the_guild", "player" to player.name))
-                    memberPlayer.playSound(memberPlayer.location, org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.5f, 0.8f)
+                    memberPlayer.playGuildSound(GuildUiSounds.MENU_CONFIRM, volume = 0.5f)
                 }
             }
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.leave.failed_to_leave_guild_please_contact_an"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -2614,12 +2616,12 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             is net.lumalyte.lg.application.services.VaultResult.Success -> {
                 player.sendMessage(lang.msg("command.migrated.guild.vault.vault_opened"))
                 player.sendMessage(lang.msg("command.migrated.guild.vault.accessing_s_vault", "guild" to guild.name))
-                player.playSound(player.location, org.bukkit.Sound.BLOCK_ENDER_CHEST_OPEN, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.VAULT_OPEN)
             }
             is net.lumalyte.lg.application.services.VaultResult.Failure -> {
                 player.sendMessage(lang.msg("command.migrated.guild.vault.failed"))
                 player.sendMessage(lang.msg("command.migrated.guild.vault.couldn_t_open_vault", "reason" to result.message))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 0.8f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
     }
@@ -2734,14 +2736,14 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         if (relation != null) {
             player.sendMessage(lang.msg("command.migrated.guild.ally.alliance_request_sent_to", "guild" to targetGuild.name))
             player.sendMessage(lang.msg("command.migrated.guild.ally.they_must_accept_your_request_for_the"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+            player.playGuildSound(GuildUiSounds.MENU_CONFIRM)
 
             // Notify target guild members
             notifyGuildMembers(targetGuild.id, lang.msg("command.migrated.guild.ally.has_requested_an_alliance_with_your_guild", "guild" to guild.name))
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.ally.failed_to_send_alliance_request"))
             player.sendMessage(lang.msg("command.migrated.guild.ally.there_may_already_be_a_pending_request"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -2806,7 +2808,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
             net.lumalyte.lg.utils.ChatUtils.broadcastMessage(lang.msg("command.migrated.guild.enemy.has_declared_war_on", "guild" to guild.name, "guild_2" to targetGuild.name), player)
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.enemy.failed_to_declare_war"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -2871,7 +2873,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.truce.failed_to_send_truce_request"))
             player.sendMessage(lang.msg("command.migrated.guild.ally.there_may_already_be_a_pending_request"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 
@@ -2929,7 +2931,7 @@ internal class GuildCommandHandlers @JvmOverloads constructor(
         } else {
             player.sendMessage(lang.msg("command.migrated.guild.neutral.failed_to_send_peace_request"))
             player.sendMessage(lang.msg("command.migrated.guild.ally.there_may_already_be_a_pending_request"))
-            player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
     }
 

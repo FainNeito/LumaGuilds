@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
@@ -11,7 +13,6 @@ import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionType
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -178,7 +179,7 @@ class GoldWithdrawMenu(
             } else {
                 player.sendMessage(lang.msg("menu.bank.feedback.vault_withdraw_failed"))
             }
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
             return
         }
 
@@ -187,7 +188,7 @@ class GoldWithdrawMenu(
             lang.msg("menu.bank.feedback.physical_withdraw_success", "amount" to amount,
                 "fee" to result.fee, "total" to (result.oldBalance - result.newBalance), "guild" to guildName)
         )
-        player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+        player.playGuildSound(GuildUiSounds.BANK_COINS)
 
         player.closeInventory()
     }
@@ -213,7 +214,7 @@ class GoldWithdrawMenu(
                 confirmWithdrawal(currentBalance)
             } else {
                 player.sendMessage(Component.text("Vault has no gold to withdraw", NamedTextColor.RED))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
             return
         }

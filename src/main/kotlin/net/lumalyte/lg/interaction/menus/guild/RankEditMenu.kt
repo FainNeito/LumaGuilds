@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import com.github.stefvanschie.inventoryframework.gui.GuiItem
 import com.github.stefvanschie.inventoryframework.gui.type.ChestGui
 import net.badgersmc.nexus.i18n.LangService
@@ -367,13 +369,13 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
             if (isOwnerRank()) {
                 player.sendMessage(lang.msg("menu.rank_edit.feedback.cannot_reset_owner"))
                 player.sendMessage(lang.msg("menu.rank_edit.feedback.owner_permissions_permanent"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return@GuiItem
             }
             // Prevent resetting your own rank
             if (isEditingOwnRank()) {
                 player.sendMessage(lang.msg("menu.rank_edit.feedback.cannot_reset_own"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return@GuiItem
             }
             val success = rankService.setRankPermissions(rank.id, emptySet(), player.uniqueId)
@@ -381,7 +383,7 @@ class RankEditMenu(private val menuNavigator: MenuNavigator, private val player:
                 // Refresh the local rank from the service
                 rank = rankService.getRank(rank.id) ?: rank
                 player.sendMessage(lang.msg("menu.rank_edit.feedback.reset"))
-                player.playSound(player.location, org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
                 open() // Refresh
             } else {
                 player.sendMessage(lang.msg("menu.rank_edit.feedback.reset_failed"))

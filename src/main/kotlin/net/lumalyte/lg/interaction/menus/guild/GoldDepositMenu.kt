@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.interaction.menus.MenuServices
 import net.lumalyte.lg.application.services.BankService
 import net.lumalyte.lg.application.services.PhysicalGoldRequest
@@ -15,7 +17,6 @@ import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionLogger
 import net.lumalyte.lg.infrastructure.persistence.guilds.VaultTransactionType
 import org.bukkit.Bukkit
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -139,7 +140,7 @@ class GoldDepositMenu(
                 } else {
                     player.sendMessage(lang.msg("menu.bank.feedback.deposit_rejected"))
                 }
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
                 return
             }
 
@@ -149,10 +150,10 @@ class GoldDepositMenu(
                     .append(Component.text("$totalNuggets currency", NamedTextColor.GOLD))
                     .append(Component.text(" into the guild vault", NamedTextColor.GREEN))
             )
-            player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f)
+            player.playGuildSound(GuildUiSounds.BANK_COINS)
         } else {
             player.sendMessage(Component.text("You have no gold to deposit. Renamed or custom gold does not count.", NamedTextColor.RED))
-            player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+            player.playGuildSound(GuildUiSounds.MENU_DENIED)
         }
 
         player.closeInventory()

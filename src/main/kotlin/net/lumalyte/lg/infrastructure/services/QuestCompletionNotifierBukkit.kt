@@ -9,6 +9,7 @@ import net.lumalyte.lg.domain.entities.GuildQuestProgress
 import net.lumalyte.lg.domain.entities.QuestCompletionNotification
 import net.lumalyte.lg.domain.entities.QuestDefinition
 import net.lumalyte.lg.domain.entities.QuestRewardTier
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import net.lumalyte.lg.utils.QuestDisplayFormatter
 import net.lumalyte.lg.utils.QuestIconProvider
 import org.bukkit.Bukkit
@@ -28,6 +29,7 @@ class QuestCompletionNotifierBukkit(
     private val playerLookup: (UUID) -> Player? = { Bukkit.getPlayer(it) },
     private val iconFactory: (QuestDefinition) -> ItemStack = QuestIconProvider::vanillaItemFor,
     private val onMainThread: (() -> Boolean) -> Boolean = { it() },
+    private val later: (Long, () -> Unit) -> Unit = { _, task -> task() },
 ) : QuestCompletionNotifier {
     private val logger = LoggerFactory.getLogger(QuestCompletionNotifierBukkit::class.java)
 
@@ -138,15 +140,31 @@ class QuestCompletionNotifierBukkit(
             QuestRewardTier.HEADLINE,
             QuestRewardTier.CONDITIONED -> ToastFrame.CHALLENGE
         }
-        val shown = toastSender.show(
-            player = player,
-            notificationId = notification.id,
-            title = title,
-            description = description,
-            icon = iconFactory(quest),
-            frame = frame,
-        )
-        if (!shown) player.sendActionBar(fallback)
+        val icon = iconFactory(quest)
+        fun showToast(): Boolean {
+            val shown = toastSender.show(
+                player = player,
+                notificationId = notification.id,
+                title = title,
+                description = description,
+                icon = icon,
+                frame = frame,
+            )
+            if (!shown) player.sendActionBar(fallback)
+            return shown
+        }
+        if (frame != ToastFrame.CHALLENGE) {
+            showToast()
+            return
+        }
+        // REQ-323: Java clients play the challenge chime themselves when the toast appears, so the toast
+        // waits for the chime's tick and only the other layers are sent.
+        player.playGuildSound(GuildUiSounds.QUEST_CHALLENGE.filter { it.sound != GuildUiSounds.CHALLENGE_CHIME })
+        later(GuildUiSounds.CHALLENGE_CHIME_TICK) {
+            if (player.isOnline && !showToast()) {
+                player.playGuildSound(CHIME_ONLY)
+            }
+        }
     }
 
     private fun notificationId(
@@ -158,4 +176,10 @@ class QuestCompletionNotifierBukkit(
         "weekly-quest-complete:$weekId:$questId:$guildId:$playerId"
             .toByteArray(StandardCharsets.UTF_8)
     )
+
+    private companion object {
+        /** For players whose client gets no toast, such as Bedrock. */
+        val CHIME_ONLY = GuildUiSounds.QUEST_CHALLENGE
+            .filter { it.sound == GuildUiSounds.CHALLENGE_CHIME }.map { it.copy(delayTicks = 0) }
+    }
 }

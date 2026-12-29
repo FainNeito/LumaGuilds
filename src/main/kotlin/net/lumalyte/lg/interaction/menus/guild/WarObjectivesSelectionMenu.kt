@@ -1,5 +1,7 @@
 package net.lumalyte.lg.interaction.menus.guild
 
+import net.lumalyte.lg.domain.values.GuildUiSounds
+import net.lumalyte.lg.infrastructure.services.playGuildSound
 import net.lumalyte.lg.utils.inventoryframework.addPane
 import net.lumalyte.lg.utils.MenuTitleBuilder
 import net.lumalyte.lg.infrastructure.i18n.gui
@@ -19,7 +21,6 @@ import net.lumalyte.lg.interaction.menus.MenuNavigator
 import net.lumalyte.lg.utils.lore
 import net.lumalyte.lg.utils.name
 import org.bukkit.Material
-import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
@@ -111,7 +112,7 @@ class WarObjectivesSelectionMenu(
             if (event.isRightClick && hasObjective) {
                 // Remove objective
                 tempObjectives.removeIf { it.type == ObjectiveType.KILLS }
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 0.8f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 0.8f)
             } else {
                 // Cycle or add objective
                 val currentIndex = killTargets.indexOf(currentValue)
@@ -126,7 +127,7 @@ class WarObjectivesSelectionMenu(
                         lang.msg("menu.war_objectives.kills.objective_description", "count" to newTarget)
                     )
                 ))
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.2f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 1.2f)
             }
             open()
         }
@@ -156,7 +157,7 @@ class WarObjectivesSelectionMenu(
         val guiItem = GuiItem(item) { event ->
             if (event.isRightClick && hasObjective) {
                 tempObjectives.removeIf { it.type == ObjectiveType.TIME_SURVIVAL }
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 0.8f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 0.8f)
             } else {
                 val durations = listOf(12, 24, 48, 72)
                 val currentIndex = durations.indexOf(currentValue)
@@ -171,7 +172,7 @@ class WarObjectivesSelectionMenu(
                         lang.msg("menu.war_objectives.survival.objective_description", "count" to newTarget)
                     )
                 ))
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.2f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 1.2f)
             }
             open()
         }
@@ -201,7 +202,7 @@ class WarObjectivesSelectionMenu(
         val guiItem = GuiItem(item) { event ->
             if (event.isRightClick && hasObjective) {
                 tempObjectives.removeIf { it.type == ObjectiveType.CLAIMS_CAPTURED }
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 0.8f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 0.8f)
             } else {
                 val targets = listOf(1, 3, 5, 10)
                 val currentIndex = targets.indexOf(currentValue)
@@ -216,7 +217,7 @@ class WarObjectivesSelectionMenu(
                         lang.msg("menu.war_objectives.claims.objective_description", "count" to newTarget)
                     )
                 ))
-                player.playSound(player.location, Sound.UI_BUTTON_CLICK, 1.0f, 1.2f)
+                player.playGuildSound(GuildUiSounds.MENU_CLICK, pitch = 1.2f)
             }
             open()
         }
@@ -240,11 +241,11 @@ class WarObjectivesSelectionMenu(
             if (canSave) {
                 callback(tempObjectives.toSet())
                 player.sendMessage(lang.msg("menu.war_objectives.feedback.updated"))
-                player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.5f)
+                player.playGuildSound(GuildUiSounds.MENU_SUCCESS)
                 menuNavigator.goBack()
             } else {
                 player.sendMessage(lang.msg("menu.war_objectives.feedback.required"))
-                player.playSound(player.location, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f)
+                player.playGuildSound(GuildUiSounds.MENU_DENIED)
             }
         }
         pane.addItem(guiItem, x, y)

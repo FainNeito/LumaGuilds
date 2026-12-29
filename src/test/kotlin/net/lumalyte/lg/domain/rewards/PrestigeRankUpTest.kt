@@ -16,11 +16,13 @@ class PrestigeRankUpTest {
     }
 
     @Test
-    fun `members' fanfare follows the animation`() {
-        val cues = PrestigeRankUp.memberCues(4)
-        assertEquals(7, cues.first().tick)
-        assertEquals(11, cues.first { it.sound == "block.amethyst_cluster.break" }.tick)
-        assertEquals(16, cues.first { it.sound == "ui.toast.challenge_complete" }.tick)
-        assertEquals(PrestigeFanfareScore.cues(1, FanfareAudience.MEMBERS).size, PrestigeRankUp.memberCues(1).size)
+    fun `members' sound follows the animation`() {
+        for (tier in 1..6) {
+            val cues = PrestigeRankUp.memberCues(tier)
+            assertEquals(cues.sortedBy { it.tick }, cues)
+            assertEquals(16, cues.single { it.sound == "ui.toast.challenge_complete" }.tick, "tier $tier")
+            val shatter = cues.filter { it.sound == "block.amethyst_cluster.break" }.map { it.tick }
+            assertEquals(if (tier == 1) emptyList() else listOf(11), shatter, "tier $tier")
+        }
     }
 }

@@ -4,6 +4,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import net.badgersmc.nexus.i18n.LangService
+import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
 import net.lumalyte.lg.application.persistence.QuestCompletionNotificationRepository
 import net.lumalyte.lg.application.persistence.QuestRepository
@@ -15,6 +16,7 @@ import net.lumalyte.lg.domain.entities.QuestDefinition
 import net.lumalyte.lg.domain.entities.QuestRewardTier
 import net.lumalyte.lg.domain.entities.QuestTarget
 import net.lumalyte.lg.domain.entities.WeeklyQuestSet
+import net.lumalyte.lg.domain.values.GuildUiSounds
 import net.lumalyte.lg.domain.values.QuestAction
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -23,6 +25,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeoutException
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class QuestCompletionNotifierBukkitTest {
     @Test
@@ -151,6 +154,56 @@ class QuestCompletionNotifierBukkitTest {
         service.onCompleted(guildId, quest, progress)
 
         assertEquals(1, notificationRepository.getPending(playerId).size)
+    }
+
+    @Test
+    fun `a big quest leads into the toast and never doubles the client's chime`() {
+        assertEquals(emptyList(), chimesAfterBigQuest(toastShown = true))
+    }
+
+    @Test
+    fun `a player without toasts still hears the chime`() {
+        assertEquals(listOf("minecraft:ui.toast.challenge_complete"), chimesAfterBigQuest(toastShown = false))
+    }
+
+    private fun chimesAfterBigQuest(toastShown: Boolean): List<String> {
+        val playerId = UUID.randomUUID()
+        val guildId = UUID.randomUUID()
+        val quest = quest().copy(tier = QuestRewardTier.HEADLINE)
+        val week = WeeklyQuestSet("2026-09-21", Instant.parse("2026-09-21T00:00:00Z"),
+            Instant.parse("2026-09-28T00:00:00Z"), listOf(quest))
+        val played = mutableListOf<String>()
+        val player = mockk<Player>(relaxed = true) {
+            every { uniqueId } returns playerId
+            every { isOnline } returns true
+            every { playSound(any<Sound>()) } answers { played += firstArg<Sound>().name().asString() }
+        }
+        val toastSender = mockk<ToastSender> {
+            every { show(any(), any(), any(), any(), any(), ToastFrame.CHALLENGE) } returns toastShown
+        }
+        val pending = mutableListOf<Pair<Long, () -> Unit>>()
+        val service = QuestCompletionNotifierBukkit(
+            memberService = mockk { every { getGuildMembers(guildId) } returns
+                setOf(Member(playerId, guildId, UUID.randomUUID(), Instant.EPOCH)) },
+            lang = mockk { every { msg(any(), *anyVararg()) } returns Component.text("text") },
+            toastSender = toastSender,
+            notifications = InMemoryQuestCompletionNotifications(),
+            quests = mockk { every { getQuestSet(week.weekId) } returns week },
+            playerLookup = { player },
+            iconFactory = { mockk() },
+            later = { ticks, task -> pending += ticks to task },
+        )
+        service.onCompleted(guildId, quest, GuildQuestProgress(week.weekId, quest.id, guildId,
+            currentCount = quest.targetCount, claimed = true, completedAt = Instant.parse("2026-09-24T12:00:00Z"),
+            rewardDelivered = true))
+
+        assertTrue(played.isNotEmpty(), "the lead-in starts at once")
+        verify(exactly = 0) { toastSender.show(any(), any(), any(), any(), any(), any()) }
+        val (ticks, showToast) = pending.single()
+        assertEquals(GuildUiSounds.CHALLENGE_CHIME_TICK, ticks)
+        showToast()
+        verify(exactly = 1) { toastSender.show(player, any(), any(), any(), any(), ToastFrame.CHALLENGE) }
+        return played.filter { "challenge_complete" in it }
     }
 
     private fun quest() = QuestDefinition(
