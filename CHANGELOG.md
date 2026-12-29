@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### The second guild vault keeps its items when something fails
+
+- An item the server can't read is no longer erased by the next save. It stays stored and shows up again once it can be
+  read.
+- When saving fails, the latest contents are kept and saved again, also after the vault was closed, resized or broken.
+  If they still can't be saved at shutdown, they are written to `second-vault-recovery` and restored at the next start.
+- Opening the vault right after closing it always shows the latest contents.
+
 ### Bank interest follows the config
 
 - Guild banks now earn the interest rate set in `bank.interest_rate_percent` (0.5% by default). Until now every guild
