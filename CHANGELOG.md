@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Vault chests, old vault spots and copper golems
+
+- A normal chest placed where a guild vault used to be works again: it can be opened and used by hoppers, and it is no
+  longer removed when that guild disbands.
+- Copper golems no longer put items into guild vault chests, where nobody could reach them. Items already inside drop
+  when the vault chest is broken.
+
 ### The second guild vault keeps its items when something fails
 
 - An item the server can't read is no longer erased by the next save. It stays stored and shows up again once it can be

@@ -1136,3 +1136,9 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-318
 **Conditional.** GIVEN a second vault item can't be read or the vault can't be saved, THE SYSTEM SHALL keep the stored data. An unreadable item SHALL stay stored when the vault is saved, resized, emptied by a break or its slot is filled, and SHALL be shown again once it can be read. After a failed save THE SYSTEM SHALL keep the newest contents in memory, use them when the vault is opened again, and retry until they are saved. Contents still unsaved at shutdown SHALL go to a file in `second-vault-recovery` that the next start saves. WHEN breaking the vault would drop its items but the stored copy can't be cleared, THE SYSTEM SHALL keep the items stored and drop nothing.
+
+### REQ-319
+**State-driven.** WHILE a guild's vault is not placed, THE SYSTEM SHALL treat a chest at the vault's old location as an ordinary chest: players can open and break it, hoppers can use it, and removing the vault again or disbanding the guild leaves it alone.
+
+### REQ-320
+**Event-driven.** WHEN a copper golem looks for a chest to put items into, THE SYSTEM SHALL refuse both kinds of guild vault chest.
