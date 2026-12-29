@@ -200,7 +200,8 @@ internal fun NexusContext.registerProgressionBindings() {
     progressionSingleton<RewardOwnershipRepositorySQL> {
         RewardOwnershipRepositorySQL(progressionStorage(), getBean<RewardCatalog>())
     }
-    progressionSingleton<PrestigeRepository> {
+    // Index both PrestigeRepository and PrestigeHistory on the same lazy singleton.
+    registerBean("prestigeRepository", PrestigeRepositorySQL::class, ScopeType.SINGLETON) {
         PrestigeRepositorySQL(
             progressionStorage(),
             getBean<RewardCatalog>(),
