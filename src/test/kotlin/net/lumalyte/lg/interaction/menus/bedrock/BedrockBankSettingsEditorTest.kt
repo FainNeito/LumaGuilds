@@ -86,6 +86,41 @@ class BedrockBankSettingsEditorTest {
     }
 
     @Test
+    fun `interest is limited to the configured rate (REQ-317)`() {
+        val repository = RecordingRepository(BankSettings(guildId))
+        val editor = BedrockBankSettingsEditor(repository, maxInterestRate = { 0.005 }) { true }
+
+        assertFalse(editor.saveInterestRate(guildId, "0.6"))
+        assertFalse(editor.saveInterestRate(guildId, "2"))
+        assertFalse(editor.saveInterestRate(guildId, "-1"))
+        assertFalse(editor.saveInterestRate(guildId, "NaN"))
+        assertEquals(null, repository.saved)
+        assertTrue(editor.saveInterestRate(guildId, "0.2"))
+        assertEquals(0.002, repository.saved?.interestRate)
+        assertTrue(editor.saveInterestRate(guildId, "0"))
+        assertEquals(0.0, repository.saved?.interestRate)
+    }
+
+    @Test
+    fun `choosing the highest rate keeps following the configured rate (REQ-317)`() {
+        for (configured in listOf(0.005, 0.007, 0.0123)) {
+            val repository = RecordingRepository(BankSettings(guildId, interestRate = 0.001))
+            val editor = BedrockBankSettingsEditor(repository, maxInterestRate = { configured }) { true }
+
+            assertTrue(editor.saveInterestRate(guildId, BankSettings.formatPercent(configured)))
+            assertEquals(BankSettings.MAX_INTEREST_RATE, repository.saved?.interestRate)
+        }
+    }
+
+    @Test
+    fun `percentages are shown without rounding noise`() {
+        assertEquals("0.5", BankSettings.formatPercent(0.005))
+        assertEquals("0.7", BankSettings.formatPercent(0.007))
+        assertEquals("2", BankSettings.formatPercent(0.02))
+        assertEquals("0", BankSettings.formatPercent(0.0))
+    }
+
+    @Test
     fun `security save persists a nonnegative dual auth threshold`() {
         val repository = RecordingRepository(BankSettings(guildId))
         val editor = BedrockBankSettingsEditor(repository) { true }

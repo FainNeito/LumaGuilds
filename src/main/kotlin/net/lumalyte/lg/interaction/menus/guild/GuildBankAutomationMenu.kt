@@ -66,7 +66,7 @@ class GuildBankAutomationMenu(
     private var scheduledDepositsEnabled: Boolean = false
     private var autoRewardsEnabled: Boolean = true
     private var recurringPaymentsEnabled: Boolean = false
-    private var interestRate: Double = BankSettings.MAX_INTEREST_RATE // fraction per compound period
+    private var interestRate: Double = 0.0 // fraction per compound period, as paid
 
     // Active input mode for chat-based configuration
     private var inputMode: String? = null
@@ -113,7 +113,7 @@ class GuildBankAutomationMenu(
         scheduledDepositsEnabled = settings.scheduledDepositsEnabled
         autoRewardsEnabled = settings.autoRewardsEnabled
         recurringPaymentsEnabled = settings.recurringPaymentsEnabled
-        interestRate = settings.interestRate.coerceAtMost(BankSettings.MAX_INTEREST_RATE)
+        interestRate = configService.loadConfig().bank.guildInterestRate(settings.interestRate)
     }
 
     /**
@@ -125,7 +125,7 @@ class GuildBankAutomationMenu(
         // Only count automations that actually execute server-side. The three legacy
         // booleans are retained for migration compatibility but are not presented as active.
         if (interestRate > 0) {
-            activeAutomations.add(lang.gui("menu.bank_automation.active.interest", "rate" to String.format("%.1f", interestRate * 100)))
+            activeAutomations.add(lang.gui("menu.bank_automation.active.interest", "rate" to BankSettings.formatPercent(interestRate)))
         }
     }
 
@@ -275,7 +275,7 @@ class GuildBankAutomationMenu(
             "lg_bank_interest", Material.GOLD_INGOT,
             lang.gui("menu.bank_automation.interest.name"),
             listOf(
-                lang.gui("menu.bank_automation.interest.current", "rate" to String.format("%.1f", interestRate * 100)),
+                lang.gui("menu.bank_automation.interest.current", "rate" to BankSettings.formatPercent(interestRate)),
                 lang.gui("menu.bank_automation.interest.description"),
                 lang.gui("menu.bank_automation.interest.action")
             )
@@ -390,7 +390,7 @@ class GuildBankAutomationMenu(
         val statusLore = if (activeCount > 0) {
             listOf(
                 lang.gui("menu.bank_automation.status.health.configured", "count" to activeCount),
-                lang.gui("menu.bank_automation.status.health.interest", "rate" to String.format("%.2f", interestRate * 100), "hours" to interestPeriodHours())
+                lang.gui("menu.bank_automation.status.health.interest", "rate" to BankSettings.formatPercent(interestRate), "hours" to interestPeriodHours())
             )
         } else {
             listOf(lang.gui("menu.bank_automation.status.health.empty"), lang.gui("menu.bank_automation.status.health.hint"))
@@ -446,7 +446,9 @@ class GuildBankAutomationMenu(
             return
         }
         val current = bankSettingsRepository.getByGuildId(guild.id) ?: BankSettings(guild.id)
-        val updated = current.copy(interestRate = interestRate)
+        val maxRate = configService.loadConfig().bank.maxGuildInterestRate()
+        val rateToSave = BankSettings.interestRateToSave(interestRate.coerceAtMost(maxRate), maxRate) ?: return
+        val updated = current.copy(interestRate = rateToSave)
         val saved = bankSettingsRepository.upsert(updated)
         if (saved) {
             player.sendMessage(lang.msg("menu.bank_automation.feedback.saved"))
@@ -460,15 +462,16 @@ class GuildBankAutomationMenu(
         when (inputMode) {
             "interestRate" -> {
                 val rate = input.trim().toDoubleOrNull()
-                if (rate == null || !rate.isFinite() || rate < 0.0 || rate > BankSettings.MAX_INTEREST_RATE) {
+                val maxRate = configService.loadConfig().bank.maxGuildInterestRate()
+                if (rate == null || BankSettings.interestRateToSave(rate, maxRate) == null) {
                     player.sendMessage(lang.msg(
                         "menu.bank_automation.feedback.invalid_interest",
-                        "max" to BankSettings.MAX_INTEREST_RATE,
-                        "max_percent" to String.format("%.0f", BankSettings.MAX_INTEREST_RATE * 100),
+                        "max" to maxRate,
+                        "max_percent" to BankSettings.formatPercent(maxRate),
                     ))
                 } else {
                     interestRate = rate
-                    player.sendMessage(lang.msg("menu.bank_automation.feedback.interest_set", "rate" to String.format("%.2f", rate * 100)))
+                    player.sendMessage(lang.msg("menu.bank_automation.feedback.interest_set", "rate" to BankSettings.formatPercent(rate)))
                 }
             }
             else -> return

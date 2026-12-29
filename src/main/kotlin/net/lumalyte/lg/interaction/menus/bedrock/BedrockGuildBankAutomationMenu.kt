@@ -34,7 +34,8 @@ class BedrockGuildBankAutomationMenu(
     private val lang: LangService by services.langService
     private val plugin: Plugin by services.plugin
 
-    private val maxInterestPercent = String.format("%.0f", BankSettings.MAX_INTEREST_RATE * 100.0)
+    private val maxInterestPercent: String
+        get() = BankSettings.formatPercent(configService.loadConfig().bank.maxGuildInterestRate())
 
     override fun getForm(): Form {
         if (!authorization.canManageBankSettings(player.uniqueId, guild.id)) {
@@ -43,8 +44,12 @@ class BedrockGuildBankAutomationMenu(
 
         val settings = bankSettingsRepository.getByGuildId(guild.id) ?: BankSettings(guild.id)
         val nextRun = bankAutomationService.getNextInterestRun(guild.id)
-        val periodHours = configService.loadConfig().bank.interestCompoundPeriodHours
-        val editor = BedrockBankSettingsEditor(bankSettingsRepository) { targetGuildId ->
+        val bankConfig = configService.loadConfig().bank
+        val interestRate = bankConfig.guildInterestRate(settings.interestRate)
+        val editor = BedrockBankSettingsEditor(
+            bankSettingsRepository,
+            maxInterestRate = { configService.loadConfig().bank.maxGuildInterestRate() }
+        ) { targetGuildId ->
             authorization.canManageBankSettings(player.uniqueId, targetGuildId)
         }
 
@@ -68,11 +73,11 @@ class BedrockGuildBankAutomationMenu(
                     settings.recurringPaymentsEnabled
                 )
             )
-            .label(automationStatus(settings, nextRun, periodHours))
+            .label(automationStatus(interestRate, nextRun, bankConfig.interestCompoundPeriodHours))
             .input(
                 lang.bedrock("bedrock.bank_automation.interest_percent"),
                 lang.bedrock("bedrock.bank_automation.interest_placeholder", "max" to maxInterestPercent),
-                (settings.interestRate * 100.0).toString()
+                BankSettings.formatPercent(interestRate)
             )
             .validResultHandler { response ->
                 val interestPercent = response.next() as? String ?: ""
@@ -126,11 +131,11 @@ class BedrockGuildBankAutomationMenu(
         )
     }
 
-    private fun automationStatus(settings: BankSettings, nextRun: Instant?, periodHours: Int): String {
-        val status = if (settings.interestRate > 0.0) {
+    private fun automationStatus(interestRate: Double, nextRun: Instant?, periodHours: Int): String {
+        val status = if (interestRate > 0.0) {
             lang.bedrock(
                 "bedrock.bank_automation.status.active",
-                "rate" to String.format("%.2f", settings.interestRate * 100.0),
+                "rate" to BankSettings.formatPercent(interestRate),
                 "hours" to periodHours
             )
         } else {

@@ -74,44 +74,42 @@ class BankAutomationServiceTest {
         verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.005) }
     }
 
-    @Test
-    fun `per-guild interest rate overrides config rate`() {
+    /** Runs one due period for a guild that saved [savedRate] and returns the rate it was paid at. */
+    private fun paidRate(savedRate: Double, configuredRate: Double): Double {
         val guildId = UUID.randomUUID()
-        val guild = Guild(id = guildId, name = "Guild", createdAt = Instant.now().minus(48, ChronoUnit.HOURS))
-        val settings = BankSettings(
+        val paid = io.mockk.slot<Double>()
+        every { guildRepository.getAll() } returns setOf(Guild(id = guildId, name = "Guild", createdAt = Instant.EPOCH))
+        every { settingsRepository.getByGuildId(guildId) } returns BankSettings(
             guildId = guildId,
-            interestRate = 0.01,
+            interestRate = savedRate,
             lastInterestAccrual = Instant.now().minus(24, ChronoUnit.HOURS).toEpochMilli()
         )
-        every { guildRepository.getAll() } returns setOf(guild)
-        every { settingsRepository.getByGuildId(guildId) } returns settings
         every { settingsRepository.upsert(any()) } returns true
-        every { bankService.getBalance(guildId) } returns 1000
-        every { configService.loadConfig() } returns config()
+        every { bankService.creditInterest(guildId, any(), capture(paid)) } returns
+            net.lumalyte.lg.domain.gold.GuildGoldResult.Applied(UUID.randomUUID(), 1000, 1005, 0)
+        every { configService.loadConfig() } returns config(ratePercent = configuredRate)
 
-        service().accrueInterest()
-
-        verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.01) }
+        assertEquals(1, service().accrueInterest())
+        return paid.captured
     }
 
     @Test
-    fun `a saved rate above the maximum is paid at the maximum`() {
-        val guildId = UUID.randomUUID()
-        val guild = Guild(id = guildId, name = "Guild", createdAt = Instant.now().minus(48, ChronoUnit.HOURS))
-        val settings = BankSettings(
-            guildId = guildId,
-            interestRate = 1.0,
-            lastInterestAccrual = Instant.now().minus(24, ChronoUnit.HOURS).toEpochMilli()
-        )
-        every { guildRepository.getAll() } returns setOf(guild)
-        every { settingsRepository.getByGuildId(guildId) } returns settings
-        every { settingsRepository.upsert(any()) } returns true
-        every { configService.loadConfig() } returns config()
+    fun `an untouched guild is paid the configured rate (REQ-317)`() {
+        val untouched = BankSettings(UUID.randomUUID()).interestRate
 
-        service().accrueInterest()
+        assertEquals(0.005, paidRate(untouched, configuredRate = 0.005))
+        assertEquals(0.01, paidRate(untouched, configuredRate = 0.01))
+    }
 
-        verify(exactly = 1) { bankService.creditInterest(guildId, any(), 0.02) }
-        verify(exactly = 0) { bankService.creditInterest(guildId, any(), 1.0) }
+    @Test
+    fun `a guild can choose a lower rate but not a higher one (REQ-317)`() {
+        assertEquals(0.001, paidRate(0.001, configuredRate = 0.005))
+        assertEquals(0.005, paidRate(0.01, configuredRate = 0.005))
+    }
+
+    @Test
+    fun `no saved or configured rate is paid above the hard limit`() {
+        assertEquals(0.02, paidRate(1.0, configuredRate = 0.5))
     }
 
     @Test

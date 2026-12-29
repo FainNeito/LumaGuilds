@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Bank interest follows the config
+
+- Guild banks now earn the interest rate set in `bank.interest_rate_percent` (0.5% by default). Until now every guild
+  got 2%, whatever the config said. Guilds can still pick a lower rate, and 2% stays the highest rate possible.
+
 ### Interrupted withdrawals recover by themselves
 
 - If the server stops in the middle of a guild gold withdrawal, the bank no longer stays blocked when it is clear what

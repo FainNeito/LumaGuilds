@@ -1117,7 +1117,7 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 **Event-driven.** WHEN the website requests `GET /api/community/guild-directory` with the web API bearer token, THE SYSTEM SHALL send the current name of each listed guild member it knows, keyed by player UUID. It SHALL read at most 100 names per capture, new members first, SHALL reuse a name for 10 minutes and keep the last known name when a read fails, SHALL leave out a member whose name it does not know, and SHALL never add names to the public leaderboard. (Decision: Fain, 2026-12-28, names of guild members are public on the website.)
 
 ### REQ-312
-**Conditional.** GIVEN a player changes the guild's interest rate, budget or bank security settings in a Java or Bedrock menu, THE SYSTEM SHALL save them only if the player has Manage Bank Settings. It SHALL reject an interest rate above 2% per compound period, and SHALL pay at most 2% even when a higher rate was saved earlier. (Fain approved the fix, 2026-12-28.)
+**Conditional.** GIVEN a player changes the guild's interest rate, budget or bank security settings in a Java or Bedrock menu, THE SYSTEM SHALL save them only if the player has Manage Bank Settings. It SHALL reject an interest rate above the configured rate (REQ-317), and SHALL pay at most 2% even when a higher rate was saved earlier. (Fain approved the fix, 2026-12-28.)
 
 ### REQ-313
 **Conditional.** GIVEN a player disbands a guild through any menu or command, THE SYSTEM SHALL refuse unless the player is the guild's owner or staff with the admin override on, whatever permissions their rank has. (Fain approved the fix, 2026-12-28.)
@@ -1130,3 +1130,6 @@ Plan: `plans/2026-11-14-prestige-second-vault.md`.
 
 ### REQ-316
 **Event-driven.** WHEN the periodic guild gold recovery finds a withdrawal whose debit was saved but which never finished, THE SYSTEM SHALL complete it if its payout is recorded as done, and SHALL refund the full debit including the fee, once, if the payout is recorded as not started or without effect and the withdrawal is at least 5 minutes old. If the payout started but its outcome is unknown, THE SYSTEM SHALL change nothing and keep the guild's deposits and withdrawals held for administrator review. WHEN a withdrawal is paid out as items, THE SYSTEM SHALL save the player before recording the payout. (Fain approved the fix, 2026-12-28.)
+
+### REQ-317
+**Ubiquitous.** THE SYSTEM SHALL pay and show each guild `bank.interest_rate_percent` as its interest rate per compound period, limited to 2%, unless the guild chose a lower rate. It SHALL reject a guild's choice above the configured rate, and a guild that never chose or picked the highest rate SHALL follow later changes of the configured rate. (Fain approved the fix, 2026-12-28.)

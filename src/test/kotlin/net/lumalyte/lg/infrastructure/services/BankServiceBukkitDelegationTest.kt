@@ -372,7 +372,8 @@ class BankServiceBukkitDelegationTest {
             every { getAll() } returns setOf(net.lumalyte.lg.domain.entities.Guild(
                 guildId, "Interest test", createdAt = java.time.Instant.EPOCH))
         }
-        val config = mockk<ConfigService> { every { loadConfig() } returns net.lumalyte.lg.config.MainConfig() }
+        val config = mockk<ConfigService> { every { loadConfig() } returns net.lumalyte.lg.config.MainConfig(
+            bank = net.lumalyte.lg.config.BankConfig(interestRatePercent = 0.02)) }
         val automation = BankAutomationService(mockk(relaxed = true), settingsRepo, guilds, bank, config)
         automation.accrueInterest()
         assertEquals(204, gold.balance(guildId))
