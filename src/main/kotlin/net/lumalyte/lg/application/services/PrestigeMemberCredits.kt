@@ -49,12 +49,18 @@ class PrestigeMemberCredits(
 ) {
     private val logger = LoggerFactory.getLogger(PrestigeMemberCredits::class.java)
     private data class DurableKey(val playerId: UUID, val transactionId: UUID, val first: Boolean)
-    private val pending = ConcurrentHashMap.newKeySet<DurableKey>()
+    private val pending = ConcurrentHashMap<DurableKey, Any>()
     private val verified = ConcurrentHashMap.newKeySet<DurableKey>()
 
     companion object {
         private const val STANDARD = "enthusiatags rewards counter {uuid} guild_prestige_{tier} 1"
         private const val FIRST = "enthusiatags rewards counter {uuid} guild_prestige_first_{tier} 1"
+    }
+
+    /** Staff reruns revoke only the selected in-process acknowledgements; stale callbacks cannot re-verify them. */
+    fun invalidateDurableCredits(transactionIds: Set<UUID>) {
+        verified.removeIf { it.transactionId in transactionIds }
+        pending.keys.removeIf { it.transactionId in transactionIds }
     }
 
     /** Credit one online player for everything they are owed. */
@@ -104,17 +110,19 @@ class PrestigeMemberCredits(
                 // The legacy ledger is NOT proof that a Tags credit survived. Reassert idempotently
                 // once per process even when an old ledger entry is present. Include the first flag
                 // so enabling first-reach credits later can still ensure that additional receipt.
-                if (pair in verified || !pending.add(pair)) continue
+                val attempt = Any()
+                if (pair in verified || pending.putIfAbsent(pair, attempt) != null) continue
                 val future = try {
                     gateway.accept(playerId, record.transactionId, record.tier, first)
                 } catch (error: Exception) {
-                    pending.remove(pair)
+                    pending.remove(pair, attempt)
                     logger.warn("Durable prestige receipt request failed; will retry on join", error)
                     continue
                 }
                 future.whenComplete { ok, error ->
                     try {
                         completeOnMain(Runnable {
+                            if (pending[pair] !== attempt) return@Runnable
                             try {
                                 if (error == null && ok == true) {
                                     ledger.record(playerId, record.transactionId, clock())
@@ -125,11 +133,11 @@ class PrestigeMemberCredits(
                             } catch (failure: Exception) {
                                 logger.warn("Durable prestige ledger write failed; will retry idempotently", failure)
                             } finally {
-                                pending.remove(pair)
+                                pending.remove(pair, attempt)
                             }
                         })
                     } catch (failure: RuntimeException) {
-                        pending.remove(pair)
+                        pending.remove(pair, attempt)
                         logger.warn("Could not schedule prestige receipt verification; will retry on join", failure)
                     }
                 }

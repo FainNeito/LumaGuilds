@@ -251,6 +251,7 @@ internal fun NexusContext.registerProgressionBindings() {
             prestige as net.lumalyte.lg.application.persistence.PrestigeAdministration,
             getBean(), getBean(), getBean(), getBean(),
             creditOnlineMembers = { guildId -> credits.deliverToOnlineMembers(guildId) { org.bukkit.Bukkit.getPlayer(it)?.name } },
+            invalidateDurableCredits = credits::invalidateDurableCredits,
         )
     }
     progressionSingleton<net.lumalyte.lg.application.services.PrestigeFanfare> {

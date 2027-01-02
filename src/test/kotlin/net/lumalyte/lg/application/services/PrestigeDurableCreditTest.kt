@@ -28,6 +28,9 @@ class PrestigeDurableCreditTest {
     private val ledger = object : PrestigeCreditLedger {
         override fun delivered(playerId: UUID) = completed.toSet()
         override fun record(playerId: UUID, transactionId: UUID, at: Instant) = completed.add(transactionId)
+        override fun forget(transactionIds: Set<UUID>): Int = completed.count { it in transactionIds }.also {
+            completed.removeAll(transactionIds)
+        }
     }
     private val request = mutableListOf<Triple<UUID, Int, Boolean>>()
     private var future = CompletableFuture<Boolean>()
@@ -92,6 +95,83 @@ class PrestigeDurableCreditTest {
         subject(config.copy(commands = listOf("say custom"))).deliver(p,"Test")
         assertTrue(request.isEmpty())
         assertTrue(completed.isEmpty())
+    }
+
+    private fun staff(service: PrestigeMemberCredits, online: () -> Boolean) = PrestigeStaffService(
+        mockk(), mockk(), history, mockk(), ledger, mockk(), null, mockk(),
+        creditOnlineMembers = { if (online()) service.deliver(p, "Test") },
+        invalidateDurableCredits = service::invalidateDurableCredits,
+    )
+
+    @Test fun staffRerunRechecksAcknowledgedCreditsInSameProcess() {
+        seed(at.minus(Duration.ofHours(25)), at.plusSeconds(1))
+        val service = subject()
+        service.deliver(p, "Test")
+        future.complete(true)
+        assertEquals(setOf(receipt.transactionId), completed)
+        future = CompletableFuture()
+        assertEquals(listOf(receipt), staff(service) { true }.rerun(g, 1))
+        assertEquals(2, request.size)
+        assertTrue(completed.isEmpty())
+        future.complete(true)
+        assertEquals(setOf(receipt.transactionId), completed)
+        service.deliver(p, "Test")
+        assertEquals(2, request.size)
+    }
+
+    @Test fun staffRerunRechecksFormerMemberOnNextJoinButLeavesUnselectedTierAlone() {
+        seed(at.minus(Duration.ofHours(25)), at.plusSeconds(1))
+        val service = subject()
+        service.deliver(p, "Test")
+        future.complete(true)
+        val staff = staff(service) { false }
+        assertEquals(emptyList(), staff.rerun(g, 2))
+        service.deliver(p, "Test")
+        assertEquals(1, request.size)
+        assertEquals(listOf(receipt), staff.rerun(g, 1))
+        assertTrue(completed.isEmpty())
+        assertEquals(1, request.size)
+        future = CompletableFuture()
+        service.deliver(p, "Test")
+        assertEquals(2, request.size)
+        future.complete(true)
+        assertEquals(setOf(receipt.transactionId), completed)
+    }
+
+    @Test fun staffRerunInvalidatesOnlyTheSelectedAppliedTier() {
+        seed(at.minus(Duration.ofHours(25)), at.plusSeconds(1))
+        val second = receipt.copy(transactionId = UUID.randomUUID(), tier = 2)
+        every { history.history(g) } returns listOf(receipt, second)
+        every { history.firstToReach(2) } returns second
+        val transactions = mutableListOf<UUID>()
+        val service = PrestigeMemberCredits(members, history, ledger, { config },
+            membershipHistory = stints,
+            durableGateway = PrestigeDurableCreditGateway { _, transaction, _, _ ->
+                transactions += transaction
+                CompletableFuture.completedFuture(true)
+            },
+        ) { error("durable mode must never dispatch console commands") }
+        service.deliver(p, "Test")
+        assertEquals(listOf(receipt.transactionId, second.transactionId), transactions)
+        staff(service) { true }.rerun(g, 1)
+        assertEquals(listOf(receipt.transactionId, second.transactionId, receipt.transactionId), transactions)
+        assertEquals(setOf(receipt.transactionId, second.transactionId), completed)
+    }
+
+    @Test fun staffRerunSupersedesPendingAcknowledgementWithoutDroppingNewRequest() {
+        seed(at.minus(Duration.ofHours(25)), at.plusSeconds(1))
+        val service = subject()
+        val old = future
+        service.deliver(p, "Test")
+        future = CompletableFuture()
+        staff(service) { true }.rerun(g, 1)
+        assertEquals(2, request.size)
+        old.complete(true)
+        assertTrue(completed.isEmpty())
+        service.deliver(p, "Test")
+        assertEquals(2, request.size)
+        future.complete(true)
+        assertEquals(setOf(receipt.transactionId), completed)
     }
 
     @Test fun enablingFirstCreditsLaterReassertsTheAdditionalReceipt() {

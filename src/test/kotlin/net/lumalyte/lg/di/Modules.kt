@@ -834,6 +834,7 @@ fun progressionModule() = module {
             creditOnlineMembers = { guildId ->
                 credits.deliverToOnlineMembers(guildId) { id -> org.bukkit.Bukkit.getPlayer(id)?.name }
             },
+            invalidateDurableCredits = credits::invalidateDurableCredits,
         )
     }
     single<net.lumalyte.lg.application.persistence.PrestigeHistory> {
