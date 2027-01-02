@@ -11,6 +11,7 @@ import net.lumalyte.lg.domain.rewards.HallArmorMaterial
 import net.lumalyte.lg.domain.rewards.HallArmorPart
 import net.lumalyte.lg.domain.rewards.HallArmorPiece
 import net.lumalyte.lg.domain.rewards.HallDisplay
+import net.lumalyte.lg.domain.rewards.HallGuild
 import net.lumalyte.lg.domain.rewards.HallRanking
 import net.lumalyte.lg.domain.rewards.HallSlot
 import net.lumalyte.lg.domain.rewards.RewardCatalog
@@ -72,8 +73,9 @@ class PrestigeHallFeed(
         val firsts = TIERS.associateWith { tier -> applied.firstOrNull { it.record.tier == tier } }.filterValues { it != null }
             .mapValues { it.value!! }
 
-        val ranked = HallRanking.rank(history.standings(), Int.MAX_VALUE)
-            .filter { guilds.name(it.guildId) != null }
+        val ranked = HallRanking.rank(history.standings(), Int.MAX_VALUE) { id ->
+            guilds.name(id)?.let { HallGuild(it, guilds.level(id)) }
+        }
         val entries = ranked.mapNotNull { standing -> guildEntry(standing.guildId, standing.prestige, byGuild[standing.guildId].orEmpty(), firsts) }
             .take(MAX_GUILDS)
             .mapIndexed { index, guild -> guild.copy(hallRank = index + 1) }

@@ -1,5 +1,6 @@
 package net.lumalyte.lg.domain.rewards
 
+import net.lumalyte.lg.domain.values.GuildLevelBoard
 import java.time.Instant
 import java.util.UUID
 
@@ -9,17 +10,31 @@ data class HallStanding(val guildId: UUID, val prestige: Int, val reachedAt: Ins
 /** REQ-275: a statue spot placed by staff. Slot 1 holds the top guild. */
 data class HallPedestal(val slot: Int, val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float)
 
-/** REQ-275: who stands in the Hall. Highest prestige first; a tie goes to whoever got there first. */
-object HallRanking {
-    fun rank(standings: List<HallStanding>, slots: Int): List<HallStanding> =
-        standings.filter { it.prestige > 0 }
-            .sortedWith(compareByDescending<HallStanding> { it.prestige }.thenBy { it.reachedAt }.thenBy { it.guildId.toString() })
-            .take(slots.coerceAtLeast(0))
+/** Current guild data is independent of historical first-to-prestige records. */
+data class HallGuild(val name: String, val level: Int)
 
-    /** Pedestals in slot order paired with the guild that stands on each; spare pedestals stay empty. */
-    fun assign(pedestals: List<HallPedestal>, standings: List<HallStanding>): List<Pair<HallPedestal, HallStanding?>> {
+object HallRanking {
+    private data class Candidate(val standing: HallStanding, val guild: HallGuild)
+
+    private val order = GuildLevelBoard.ranking<Candidate>(
+        { GuildLevelBoard.score(it.guild.level, it.standing.prestige) },
+        { it.guild.name },
+        { it.standing.guildId },
+    )
+
+    /** Resolve active guilds before limiting slots so deleted guilds cannot leave gaps. */
+    fun rank(standings: List<HallStanding>, slots: Int, lookup: (UUID) -> HallGuild?): List<HallStanding> =
+        standings.asSequence().filter { it.prestige > 0 }
+            .mapNotNull { row -> lookup(row.guildId)?.let { Candidate(row, it) } }
+            .sortedWith(order).take(slots.coerceAtLeast(0)).map { it.standing }.toList()
+
+    fun assign(
+        pedestals: List<HallPedestal>,
+        standings: List<HallStanding>,
+        lookup: (UUID) -> HallGuild?,
+    ): List<Pair<HallPedestal, HallStanding?>> {
         val ordered = pedestals.sortedBy { it.slot }
-        val ranked = rank(standings, ordered.size)
+        val ranked = rank(standings, ordered.size, lookup)
         return ordered.mapIndexed { index, pedestal -> pedestal to ranked.getOrNull(index) }
     }
 }
