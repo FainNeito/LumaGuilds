@@ -230,8 +230,14 @@ internal fun NexusContext.registerProgressionBindings() {
             settings = {
                 val config = getBean<ConfigService>().loadConfig().progression.prestige.memberCredits
                 net.lumalyte.lg.application.services.PrestigeMemberCreditSettings(
-                    config.enabled, java.time.Duration.ofHours(config.minTenureHours), config.commands, config.firstReachCommands,
+                    config.enabled, java.time.Duration.ofHours(config.minTenureHours), config.commands, config.firstReachCommands, config.durableTags,
                 )
+            },
+            membershipHistory = getBean<net.lumalyte.lg.application.persistence.MembershipHistoryRepository>(),
+            durableGateway = net.lumalyte.lg.infrastructure.listeners.PrestigeTagsReceiptGateway(),
+            completeOnMain = { task ->
+                val plugin = getBean<LumaGuilds>()
+                if (plugin.isEnabled) org.bukkit.Bukkit.getScheduler().runTask(plugin, task)
             },
             dispatcher = net.lumalyte.lg.infrastructure.listeners.PrestigeCreditConsoleDispatcher(),
         )
