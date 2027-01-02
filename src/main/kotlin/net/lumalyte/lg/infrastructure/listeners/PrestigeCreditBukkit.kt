@@ -2,6 +2,9 @@ package net.lumalyte.lg.infrastructure.listeners
 
 import net.lumalyte.lg.application.services.GuildPrestigeNotifier
 import net.lumalyte.lg.application.services.PrestigeCreditDispatcher
+import net.lumalyte.lg.application.services.PrestigeDurableCreditGateway
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import net.lumalyte.lg.application.services.PrestigeMemberCredits
 import net.lumalyte.lg.domain.rewards.PrestigeCompletion
 import org.bukkit.Bukkit
@@ -17,6 +20,30 @@ class PrestigeCreditConsoleDispatcher : PrestigeCreditDispatcher {
     override fun dispatch(command: String) {
         check(Bukkit.isPrimaryThread()) { "Prestige credits must dispatch on the server thread" }
         check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) { "Unknown prestige credit command: $command" }
+    }
+}
+
+/** Resolve only the service registered by the enabled EnthusiaTags plugin; never console-fallback. */
+class PrestigeTagsReceiptGateway : PrestigeDurableCreditGateway {
+    override fun accept(playerId: UUID, transactionId: UUID, tier: Int, first: Boolean): CompletableFuture<Boolean> {
+        check(Bukkit.isPrimaryThread()) { "Prestige credit initiation must be on the server thread" }
+        val provider = Bukkit.getPluginManager().getPlugin("EnthusiaTags")
+            ?.takeIf { it.isEnabled } ?: return CompletableFuture.completedFuture(false)
+        return try {
+            val type = Class.forName("org.enthusia.tags.api.GuildPrestigeCreditService", false, provider.javaClass.classLoader)
+            val registration = Bukkit.getServicesManager().getRegistration(type)
+            if (registration == null || registration.plugin !== provider) {
+                CompletableFuture.completedFuture(false)
+            } else {
+                val method = type.getMethod("accept", UUID::class.java, UUID::class.java, Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+                val ack = method.invoke(registration.provider, playerId, transactionId, tier, first) as? CompletableFuture<*>
+                ack?.thenApply { it == true } ?: CompletableFuture.completedFuture(false)
+            }
+        } catch (error: ReflectiveOperationException) {
+            CompletableFuture.failedFuture(error)
+        } catch (error: LinkageError) {
+            CompletableFuture.failedFuture(error)
+        }
     }
 }
 

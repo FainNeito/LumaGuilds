@@ -834,6 +834,7 @@ fun progressionModule() = module {
             creditOnlineMembers = { guildId ->
                 credits.deliverToOnlineMembers(guildId) { id -> org.bukkit.Bukkit.getPlayer(id)?.name }
             },
+            invalidateDurableCredits = credits::invalidateDurableCredits,
         )
     }
     single<net.lumalyte.lg.application.persistence.PrestigeHistory> {
@@ -864,8 +865,11 @@ fun progressionModule() = module {
                     minTenure = java.time.Duration.ofHours(credits.minTenureHours),
                     commands = credits.commands,
                     firstReachCommands = credits.firstReachCommands,
+                    durableTags = credits.durableTags,
                 )
             },
+            membershipHistory = get(),
+            durableGateway = net.lumalyte.lg.infrastructure.listeners.PrestigeTagsReceiptGateway(),
             dispatcher = net.lumalyte.lg.infrastructure.listeners.PrestigeCreditConsoleDispatcher(),
         )
     }

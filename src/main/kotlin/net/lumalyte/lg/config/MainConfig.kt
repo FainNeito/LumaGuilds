@@ -476,6 +476,7 @@ data class PrestigeMemberCreditsConfig(
     var minTenureHours: Long = 24,
     var commands: List<String> = emptyList(),
     var firstReachCommands: List<String> = emptyList(),
+    var durableTags: Boolean = false,
 )
 
 /** REQ-164 prestige fanfare switches. */

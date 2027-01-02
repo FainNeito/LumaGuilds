@@ -656,6 +656,8 @@ progression:
     # so use commands that are safe to repeat. Placeholders: {uuid} {player} {tier}.
     member_credits:
       enabled: false
+      # Opt in only with EnthusiaTags durable receipt service. No console fallback in this mode.
+      durable_tags: false
       min_tenure_hours: 24
       commands:
         - "enthusiatags rewards counter {uuid} guild_prestige_{tier} 1"

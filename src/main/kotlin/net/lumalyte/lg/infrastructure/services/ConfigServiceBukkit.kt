@@ -469,6 +469,7 @@ class ConfigServiceBukkit(private val configProvider: () -> FileConfiguration): 
                         .coerceAtLeast(0L),
                     commands = config.getStringList("progression.prestige.member_credits.commands"),
                     firstReachCommands = config.getStringList("progression.prestige.member_credits.first_reach_commands"),
+                    durableTags = config.getBoolean("progression.prestige.member_credits.durable_tags", false),
                 ),
                 // REQ-155: seven entries (index 0 = none); & colour codes become section signs.
                 // REQ-175: off unless the operator turns it on; landing level clamped to 1-99.

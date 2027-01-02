@@ -36,6 +36,7 @@ class PrestigeStaffService(
     private val config: ConfigService,
     private val creditOnlineMembers: (UUID) -> Unit,
     private val clock: () -> Instant = Instant::now,
+    private val invalidateDurableCredits: (Set<UUID>) -> Unit = {},
 ) {
     fun info(guildId: UUID): PrestigeStaffInfo? {
         val snapshot = (owners.read(guildId) as? RewardOwnershipRead.Found)?.snapshot ?: return null
@@ -71,7 +72,9 @@ class PrestigeStaffService(
     fun rerun(guildId: UUID, tier: Int?): List<PrestigeRecord> {
         val targets = rerunTargets(guildId, tier)
         if (targets.isEmpty()) return targets
-        ledger.forget(targets.map { it.transactionId }.toSet())
+        val transactionIds = targets.map { it.transactionId }.toSet()
+        ledger.forget(transactionIds)
+        invalidateDurableCredits(transactionIds)
         creditOnlineMembers(guildId)
         return targets
     }
