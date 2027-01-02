@@ -159,7 +159,6 @@ internal fun NexusContext.registerWebBindings() {
                 guilds = PrestigeHallGuildsBukkit(
                     getBean<GuildService>(),
                     getBean<MemberService>(),
-                    getBean<ProgressionRepository>(),
                     getBean<GuildBannerService>(),
                     getBean<net.lumalyte.lg.application.services.HallThemeService>(),
                     getBean<RankService>(),

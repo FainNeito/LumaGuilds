@@ -12,6 +12,8 @@ internal object GuildLevelBoard {
     fun score(level: Int, tier: Int) = tier * BAND + cycleLevel(level)
 
     fun order(scores: Map<UUID, Int>, tiers: Map<UUID, Int>): Comparator<Guild> =
-        compareByDescending<Guild> { score(scores[it.id] ?: 0, tiers[it.id] ?: 0) }
-            .thenBy { it.name.lowercase() }.thenBy { it.id.toString() }
+        ranking({ score(scores[it.id] ?: 0, tiers[it.id] ?: 0) }, { it.name }, { it.id })
+
+    fun <T> ranking(points: (T) -> Int, name: (T) -> String, id: (T) -> UUID): Comparator<T> =
+        compareByDescending<T> { points(it) }.thenBy { name(it).lowercase() }.thenBy { id(it).toString() }
 }

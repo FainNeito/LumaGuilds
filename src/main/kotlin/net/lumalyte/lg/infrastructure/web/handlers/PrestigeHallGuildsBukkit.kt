@@ -2,7 +2,6 @@ package net.lumalyte.lg.infrastructure.web.handlers
 
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-import net.lumalyte.lg.application.persistence.ProgressionRepository
 import net.lumalyte.lg.application.services.GuildBannerService
 import net.lumalyte.lg.application.services.GuildService
 import net.lumalyte.lg.application.services.HallThemeService
@@ -19,7 +18,6 @@ import java.util.UUID
 class PrestigeHallGuildsBukkit(
     private val guildService: GuildService,
     private val memberService: MemberService,
-    private val progression: ProgressionRepository,
     private val banners: GuildBannerService,
     private val themes: HallThemeService,
     private val ranks: RankService,
@@ -33,7 +31,7 @@ class PrestigeHallGuildsBukkit(
         runCatching { plain.serialize(miniMessage.deserialize(tag)) }.getOrDefault(tag)
     }
 
-    override fun level(guildId: UUID): Int = progression.getGuildProgression(guildId)?.currentLevel ?: 1
+    override fun level(guildId: UUID): Int = guildService.getGuild(guildId)?.level ?: 1
 
     override fun members(guildId: UUID): Map<UUID, Instant> =
         memberService.getGuildMembers(guildId).associate { it.playerId to it.joinedAt }

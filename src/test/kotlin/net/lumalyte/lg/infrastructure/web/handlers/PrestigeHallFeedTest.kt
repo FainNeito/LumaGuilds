@@ -52,12 +52,14 @@ class PrestigeHallFeedTest {
         applied(wardens, 3, 20, reward = "bank-10", fee = 24_000L),
     )
 
+    private var grantedTier = 2
+    private var tideLevel = 12
     private val history = object : PrestigeHistory {
         override fun history(guildId: UUID) = receipts.map { it.record }.filter { it.guildId == guildId }
         override fun firstToReach(tier: Int) = receipts.map { it.record }.firstOrNull { it.tier == tier }
         override fun standings() = listOf(
             HallStanding(tide, 1, at(12)),
-            HallStanding(granted, 2, Instant.ofEpochMilli(Long.MAX_VALUE / 2)),
+            HallStanding(granted, grantedTier, Instant.ofEpochMilli(Long.MAX_VALUE / 2)),
             HallStanding(wardens, 3, at(20)),
         )
         override fun applied() = receipts
@@ -84,7 +86,7 @@ class PrestigeHallFeedTest {
         val names = mapOf(wardens to "Wardens", tide to "Tidecallers", granted to "Granted")
         override fun name(guildId: UUID) = names[guildId]
         override fun tag(guildId: UUID) = if (guildId == wardens) "WRD" else null
-        override fun level(guildId: UUID) = 12
+        override fun level(guildId: UUID) = if (guildId == tide) tideLevel else 12
         override fun members(guildId: UUID) = when (guildId) {
             // Cara joined after tier II, so she is credited only for tier III.
             wardens -> mapOf(alice to at(0), cara to at(15))
@@ -104,6 +106,17 @@ class PrestigeHallFeedTest {
         { id -> if (id == oldGuard) DisbandedPrestigeGuild(id, "Old Guard", 1, at(1)) else null },
         stints, guilds, RewardCatalog.chapterTwo(), { PrestigeConfig() }, { stalls }, { now }, { statues },
     )
+
+    @Test fun `hall rank follows live levels and alphabetical ties without changing firsts`() {
+        grantedTier = 1
+        val tied = feed().build()
+        assertEquals(listOf("Wardens", "Granted", "Tidecallers"), tied.guilds.map { it.name })
+        tideLevel++
+        val updated = feed().build()
+        assertEquals(listOf("Wardens", "Tidecallers", "Granted"), updated.guilds.map { it.name })
+        assertEquals(listOf(1, 2, 3), updated.guilds.map { it.hallRank })
+        assertEquals(tied.tiers.map { it.first }, updated.tiers.map { it.first })
+    }
 
     @Test fun `guilds follow the Hall order and keep their own story`() {
         val snapshot = feed().build()

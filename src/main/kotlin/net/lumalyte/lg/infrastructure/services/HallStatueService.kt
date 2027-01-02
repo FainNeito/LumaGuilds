@@ -9,6 +9,7 @@ import net.lumalyte.lg.application.services.PlatformDetectionService
 import net.lumalyte.lg.application.services.RankService
 import net.lumalyte.lg.domain.rewards.HallDisplay
 import net.lumalyte.lg.domain.rewards.HallPedestal
+import net.lumalyte.lg.domain.rewards.HallGuild
 import net.lumalyte.lg.domain.rewards.HallRanking
 import net.lumalyte.lg.infrastructure.services.hall.HallPedestalBanner
 import net.lumalyte.lg.infrastructure.services.hall.HallStatueBuilder
@@ -128,7 +129,9 @@ class HallStatueService(
         val placed: List<HallPedestal>
         val next = try {
             placed = pedestals.all()
-            HallRanking.assign(placed, history.standings()).mapNotNull { (pedestal, entry) ->
+            HallRanking.assign(placed, history.standings()) { id ->
+                guilds.getGuild(id)?.let { HallGuild(it.name, it.level) }
+            }.mapNotNull { (pedestal, entry) ->
                 entry ?: return@mapNotNull null
                 val guild = guilds.getGuild(entry.guildId) ?: return@mapNotNull null
                 val display = themes.display(guild.id) ?: return@mapNotNull null
